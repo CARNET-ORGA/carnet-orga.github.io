@@ -1,0 +1,199 @@
+// Branchement du carnet sur Supabase : connexion, données, fichiers. L'application ne démarre qu'une fois la personne connectée.
+(() => {
+  const C = window.RMBB_CONFIG, sb = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
+  const R = (window.RMBB = { me: null }), esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
+  const uuid = () => crypto.randomUUID();
+
+  // ---------- données ----------
+  const subs = new Map();
+  async function rowsOf(col) {
+    const out = []; for (let from = 0; ; from += 1000) { const { data, error } = await sb.from("docs").select("id,data").eq("col", col).order("id").range(from, from + 999); if (error) throw error; out.push(...data); if (data.length < 1000) return out; }
+  }
+  const snap = (rows) => ({ metadata: { fromCache: false }, docs: rows.map((r) => ({ id: r.id, data: () => r.data })) });
+  function refresh(col, wait = 80) {
+    const s = subs.get(col); if (!s) return; clearTimeout(s.timer);
+    s.timer = setTimeout(async () => { const n = ++s.n; try { const r = await rowsOf(col); if (n === s.n) s.l.forEach((x) => x.cb(snap(r))); } catch (e) { if (n === s.n) s.l.forEach((x) => { if (!x.ok) x.er?.(e); }); } }, wait);
+  }
+  const check = ({ error }) => { if (error) throw error; };
+  const db = {
+    collection: (col) => ({
+      onSnapshot(cb, er) {
+        if (!subs.has(col)) subs.set(col, { l: new Set(), n: 0, timer: 0 });
+        const s = subs.get(col), x = { cb: (v) => { x.ok = true; cb(v); }, er, ok: false }; s.l.add(x); refresh(col, 0);
+        return () => s.l.delete(x);
+      },
+      async add(data) { const id = uuid().replace(/-/g, "").slice(0, 20); await db.doc(col + "/" + id).set(data); return { id }; },
+    }),
+    doc: (path) => {
+      const z = path.lastIndexOf("/"), col = path.slice(0, z), id = path.slice(z + 1);
+      return {
+        async set(data) { data = JSON.parse(JSON.stringify(data)); check(R.me.role === "joueuse" ? await sb.from("docs").insert({ col, id, data }) : await sb.from("docs").upsert({ col, id, data })); refresh(col); },
+        async delete() { check(await sb.from("docs").delete().eq("col", col).eq("id", id)); refresh(col); },
+      };
+    },
+  };
+  function live() {
+    sb.channel("carnet").on("postgres_changes", { event: "*", schema: "public", table: "docs" }, (p) => refresh((p.new && p.new.col) || (p.old && p.old.col), 250)).subscribe();
+    let hid = 0; document.addEventListener("visibilitychange", () => { if (document.hidden) hid = Date.now(); else if (Date.now() - hid > 20000) for (const c of subs.keys()) refresh(c); });
+  }
+
+  // ---------- fichiers ----------
+  // Un fichier est désigné par « casier/chemin » ; l'adresse réelle est signée par le serveur et expire.
+  const BLANK = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", urls = new Map(), wait = new Set(); let sTimer = 0;
+  const cut = (id) => { const i = id.indexOf("/"); return [id.slice(0, i), id.slice(i + 1)]; };
+  const known = (id) => { const u = urls.get(id); return u && u.t > Date.now() ? u.u : ""; };
+  async function sign(ids) {
+    const by = {}; for (const id of ids) { const [b, p] = cut(id); if (b === "medias" || b === "documents") (by[b] = by[b] || []).push(p); }
+    for (const b in by) { const { data } = await sb.storage.from(b).createSignedUrls(by[b], 6 * 3600); (data || []).forEach((x) => { if (x.signedUrl) urls.set(b + "/" + x.path, { u: x.signedUrl, t: Date.now() + 5 * 3600e3 }); }); }
+  }
+  R.src = (id) => {
+    if (!id) return ""; if (id.startsWith("data:")) return id; const u = known(id); if (u) return u;
+    wait.add(id); clearTimeout(sTimer); sTimer = setTimeout(async () => { const l = [...wait]; wait.clear(); try { await sign(l); } catch {} l.forEach(show); }, 30); return BLANK + "#" + id;
+  };
+  function show(id) { const u = known(id); if (u) document.querySelectorAll("img,video").forEach((e) => { const s = e.getAttribute("src") || "", k = BLANK + "#" + id; if (s === k || s.startsWith(k + "#")) e.setAttribute("src", u + s.slice(k.length)); }); }
+  R.url = async (id) => { if (!id || id.startsWith("data:")) return id; if (!known(id)) await sign([id]); const u = known(id); if (!u) throw new Error("fichier"); return u; };
+  const EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf", "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" };
+  async function put(bucket, dir, blob) {
+    const ext = EXT[blob.type]; if (!ext) throw { code: "unsupported_type", message: "ce type de fichier n'est pas accepté." };
+    const path = dir + uuid() + "." + ext; check(await sb.storage.from(bucket).upload(path, blob, { contentType: blob.type, cacheControl: "31536000" })); return bucket + "/" + path;
+  }
+  const assets = {
+    async upload(blob, o = {}) { const b = o.type && !blob.type ? new Blob([blob], { type: o.type }) : blob; return { id: await put(o.box === "documents" ? "documents" : "medias", o.box === "documents" ? "staff/" : "", b), sizeBytes: b.size, contentType: b.type }; },
+    async delete(id) { const [b, p] = cut(id); if (b === "medias" || b === "documents") check(await sb.storage.from(b).remove([p])); },
+  };
+  window.claude = { use: async (n) => (n === "db" ? db : n === "assets" && R.me && R.me.role === "staff" ? assets : null) };
+
+  // ---------- joueuse ----------
+  R.code = async () => { const { data } = await sb.rpc("mon_code"); return data || ""; };
+  R.deposer = async (file, type, kind) => { const id = await put("documents", R.me.uid + "/", file); const { error } = await sb.rpc("deposer", { p_fichier: id, p_nom: file.name.replace(/\.\w{2,5}$/, ""), p_taille: file.size, p_type: type, p_demande: kind }); if (error) { sb.storage.from("documents").remove([cut(id)[1]]); throw error; } refresh("codes/docs/items", 0); };
+  R.retirer = async (id) => { check(await sb.rpc("retirer", { p_fichier: id })); try { await assets.delete(id); } catch {} refresh("codes/docs/items", 0); };
+  R.coordonnees = async (t, m) => { check(await sb.rpc("mes_coordonnees", { p_tel: t, p_mail: m })); refresh("codes/tel/items", 0); };
+
+  // ---------- notifications ----------
+  const notif = async (body) => { const { data, error } = await sb.functions.invoke("notif", { body }); if (error) { let m = ""; try { m = (await error.context.json()).error; } catch {} throw { msg: m }; } return data; };
+  const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const pret = () => "serviceWorker" in navigator && "PushManager" in window && "Notification" in window;
+  const abo = async () => { const r = await navigator.serviceWorker.getRegistration(); return r ? r.pushManager.getSubscription() : null; };
+  const inscrire = (x) => { const j = x.toJSON(); return notif({ action: "abonner", endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth }); };
+  R.notif = {
+    // "on" activées, "off" à activer, "refus" bloquées dans les réglages, "ios" carnet à mettre sur l'écran d'accueil, "non" impossible ici
+    async etat() { if (!pret()) return iOS ? "ios" : "non"; if (Notification.permission === "denied") return "refus"; try { return Notification.permission === "granted" && (await abo()) ? "on" : "off"; } catch { return "non"; } },
+    async activer() {
+      if ((await Notification.requestPermission()) !== "granted") return this.etat();
+      await navigator.serviceWorker.register("sw.js"); const r = await navigator.serviceWorker.ready, { cle } = await notif({ action: "cle" });
+      const k = Uint8Array.from(atob(cle.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0)); let x = await r.pushManager.getSubscription();
+      if (!x) x = await r.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: k });
+      try { await inscrire(x); } catch (e) { try { await x.unsubscribe(); } catch {} throw e; } return "on";
+    },
+    async couper() { const x = pret() && (await abo()); if (!x) return; try { await notif({ action: "desabonner", endpoint: x.endpoint }); } finally { await x.unsubscribe(); } },
+    async rappeler() { if (pret() && Notification.permission === "granted") { const x = await abo(); if (x) await inscrire(x); } },
+    essai: () => notif({ action: "essai" }), tache: (id) => notif({ action: "tache", id }), actives: (tm) => notif({ action: "etat", tm }).then((d) => d.actives), envoyer: (o) => notif({ action: "envoyer", ...o }).then((d) => d.recues),
+  };
+
+  // ---------- comptes ----------
+  R.profils = async () => { const { data, error } = await sb.from("profils").select("uid,role,adm,n,tm,login").order("n"); if (error) throw error; return data; };
+  R.acces = async (body) => { const { data, error } = await sb.functions.invoke("acces", { body }); if (error) { let m = ""; try { m = (await error.context.json()).error; } catch {} throw { msg: m || "l'opération a échoué, réessaie" }; } return data; };
+  // Le code est vérifié par la fonction « entree », qui compte les essais et rend une connexion
+  async function entree(body) {
+    const { data, error } = await sb.functions.invoke("entree", { body }); if (!error) return data;
+    let m = {}; try { m = await error.context.json(); } catch {} throw { status: (error.context && error.context.status) || 0, msg: m.error || "", attente: m.attente || 0 };
+  }
+  const brancher = async (d) => check(await sb.auth.setSession({ access_token: d.access_token, refresh_token: d.refresh_token }));
+  R.motDePasse = async (p) => { await brancher(await entree({ action: "changer", code: p })); };
+  // Accueil par le nom : l'appareil de l'administrateur retient son nom ({ uid, n, login }) ; son code est demandé à chaque ouverture.
+  const moi = (v) => { try { if (v === undefined) return JSON.parse(localStorage.getItem("carnet:moi") || "null"); if (v) localStorage.setItem("carnet:moi", JSON.stringify(v)); else localStorage.removeItem("carnet:moi"); } catch {} return null; };
+  // Vrai tant que l'onglet reste ouvert : recharger la page ne redemande pas le code
+  const ouvert = (v) => { try { if (v === undefined) return sessionStorage.getItem("carnet:ouvert"); if (v) sessionStorage.setItem("carnet:ouvert", v); else sessionStorage.removeItem("carnet:ouvert"); } catch {} return null; };
+  R.sortir = async () => { ouvert(""); if (R.me && R.me.role === "joueuse") try { await R.notif.couper(); } catch {} try { localStorage.removeItem("carnet:joueuse"); } catch {} try { await sb.auth.signOut({ scope: "local" }); } catch {} location.reload(); };
+  // Reprise d'une sauvegarde : envoi des fichiers puis des données
+  R.reprendre = async (file, say) => {
+    const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer), files = new Map(), td = new TextDecoder(); let o = 0;
+    while (o + 30 < buf.length && dv.getUint32(o, true) === 0x04034b50) { const size = dv.getUint32(o + 18, true), nl = dv.getUint16(o + 26, true), el = dv.getUint16(o + 28, true), a = o + 30 + nl + el; files.set(td.decode(buf.subarray(o + 30, o + 30 + nl)), buf.subarray(a, a + size)); o = a + size; }
+    if (!files.has("donnees.json")) throw { msg: "Ce fichier n'est pas une sauvegarde du carnet." };
+    const head = JSON.parse(td.decode(files.get("donnees.json"))); if (head.app !== "carnet-rmbb") throw { msg: "Ce fichier n'est pas une sauvegarde du carnet." };
+    const mine = new Set((head.data["codes/docs/items"] || []).flatMap((d) => (d.data.files || []).map((f) => f.id))), map = {}; let bad = 0;
+    for (const [i, f] of head.files.entries()) { say(`Fichier ${i + 1} sur ${head.files.length}…`); try { map[f.id] = await put(mine.has(f.id) ? "documents" : "medias", mine.has(f.id) ? "staff/" : "", new Blob([files.get(f.name)], { type: f.type })); } catch { bad++; } }
+    let txt = JSON.stringify(head.data); for (const k in map) txt = txt.split('"' + k + '"').join('"' + map[k] + '"');
+    const data = JSON.parse(txt), rows = []; for (const col in data) for (const d of data[col]) { let v = d.data; if (col === "codes" && d.id === "staff") v = { on: false, list: (v.list || []).map((p) => ({ n: p.n })) }; rows.push({ col, id: d.id, data: v }); }
+    for (let i = 0; i < rows.length; i += 50) { say(`Données : ${Math.min(i + 50, rows.length)} sur ${rows.length}…`); check(await sb.from("docs").upsert(rows.slice(i, i + 50))); }
+    return { n: rows.length, f: head.files.length - bad, bad };
+  };
+
+  // ---------- connexion ----------
+  let EN = false; try { EN = localStorage.getItem("carnet:langue") === "en"; } catch {}
+  const L = (fr, en) => (EN ? en : fr), slug = (s) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().trim().replace(/[^a-z0-9]+/g, "");
+  const langues = () => `<div class="lang" role="group" aria-label="Langue / Language"><button type="button" data-l="fr" lang="fr" aria-pressed="${!EN}">Français</button><button type="button" data-l="en" lang="en" aria-pressed="${EN}">English</button></div>`;
+  const choixLangue = (d, suite) => d.querySelectorAll("[data-l]").forEach((b) => (b.onclick = () => { EN = b.dataset.l === "en"; try { localStorage.setItem("carnet:langue", EN ? "en" : "fr"); } catch {} suite(); }));
+  const raison = (e) => { const mn = Math.max(1, Math.ceil((e.attente || 60) / 60)); return e.status === 429 ? L(`Trop d'essais. Réessaie dans ${mn} min.`, `Too many attempts. Try again in ${mn} min.`) : e.status === 400 ? L("Identifiant ou code incorrect.", "Wrong user name or code.") : L("Connexion impossible. Vérifie ton réseau.", "Unable to connect. Check your network."); };
+  async function entrer(id, code) { try { await brancher(await entree({ action: "entrer", id, code })); } catch (e) { return e && e.status !== undefined ? e : { status: 0 }; } const { data } = await sb.auth.getSession(); ouvert(data.session ? data.session.user.id : ""); start(); return null; }
+  // Page d'accueil : choix de l'espace, puis identification. Le compte décide de ce qu'on voit, pas le bouton touché.
+  let esp = "";
+  const titre = () => esp === "joueuses" ? L("Espace joueuses", "Player space") : L("Espace staff", "Staff space");
+  function portail(msg) {
+    document.getElementById("login")?.remove(); const d = document.createElement("div"); d.className = "lock"; d.id = "login"; esp = "";
+    d.innerHTML = `<div class="code-box login"><img src="${esc(window.RMBB_LOGO || "")}" alt="Logo du club" width="130" height="130"><h2>${L("Bienvenue", "Welcome")}</h2><div class="sub" style="margin:0">${L("Choisis ton espace.", "Choose your space.")}</div>
+      <div class="error" ${msg ? "" : "hidden"} role="alert">${esc(msg || "")}</div>
+      <button type="button" class="btn primary esp" data-esp="staff">${L("Espace staff", "Staff space")}</button><button type="button" class="btn primary esp esp-j" data-esp="joueuses">${L("Espace joueuses", "Player space")}</button>
+      ${langues()}</div>`;
+    document.body.appendChild(d); document.documentElement.lang = EN ? "en" : "fr";
+    choixLangue(d, () => portail(msg));
+    d.querySelectorAll("[data-esp]").forEach((b) => (b.onclick = () => { esp = b.dataset.esp; const m = moi(); if (m && m.login) accueil(m); else login(); }));
+  }
+  function accueil(m, saisie) {
+    document.getElementById("login")?.remove(); const d = document.createElement("div"); d.className = "lock"; d.id = "login";
+    d.innerHTML = `<form class="code-box login"><img src="${esc(window.RMBB_LOGO || "")}" alt="Logo du club" width="130" height="130"><h2>${titre()}</h2>
+      <button type="button" class="btn primary" id="lg-moi">${esc(m.n)}</button>
+      <div id="lg-code" hidden style="width:100%"><input type="text" autocomplete="username" value="${esc(m.login)}" hidden><div class="field"><label for="lg-p">${L("Code", "Code")}</label><input id="lg-p" type="password" autocomplete="current-password"></div></div>
+      <div class="error" hidden role="alert"></div><button class="btn primary" id="lg-go" hidden>${L("Entrer", "Sign in")}</button>
+      <button type="button" class="btn" id="lg-autre" style="width:100%;justify-content:center">${L("Autre personne", "Someone else")}</button>
+      <button type="button" class="btn" id="lg-ret" style="width:100%;justify-content:center">${L("← Accueil", "← Home")}</button>
+      ${langues()}
+      <button type="button" class="btn" id="lg-oubli" style="border:0;background:transparent;font-weight:500">${L("Oublier mon nom sur cet appareil", "Forget my name on this device")}</button></form>`;
+    document.body.appendChild(d); document.documentElement.lang = EN ? "en" : "fr";
+    const f = d.querySelector("form"), q = (x) => d.querySelector(x), err = q(".error");
+    q("#lg-moi").onclick = () => { const h = document.createElement("strong"); h.textContent = m.n; h.style.fontSize = "1.15rem"; q("#lg-moi").replaceWith(h); q("#lg-code").hidden = false; q("#lg-go").hidden = false; q("#lg-p").focus(); };
+    // Changer de langue garde le code en cours de saisie
+    choixLangue(d, () => accueil(m, q("#lg-moi") ? undefined : q("#lg-p").value));
+    if (saisie !== undefined) { q("#lg-moi").click(); q("#lg-p").value = saisie; }
+    f.onsubmit = async (e) => {
+      e.preventDefault(); const b = q("#lg-go"), p = q("#lg-p").value; if (!p) return; b.disabled = true; err.hidden = true;
+      const error = await entrer(m.login, p); if (!error) return;
+      b.disabled = false; err.hidden = false; err.textContent = error.status === 400 ? L("Code incorrect.", "Wrong code.") : raison(error); q("#lg-p").select();
+    };
+    q("#lg-autre").onclick = () => login(); q("#lg-ret").onclick = () => portail();
+    q("#lg-oubli").onclick = async (e) => {
+      const b = e.target; if (!b.dataset.ok) { b.dataset.ok = "1"; b.textContent = L("Confirmer ?", "Confirm?"); return; }
+      b.disabled = true; try { await sb.auth.signOut({ scope: "local" }); } catch {} moi(null); ouvert(""); portail();
+    };
+  }
+  function login(msg) {
+    document.getElementById("login")?.remove(); const d = document.createElement("div"); d.className = "lock"; d.id = "login";
+    d.innerHTML = `<form class="code-box login"><img src="${esc(window.RMBB_LOGO || "")}" alt="Logo du club" width="130" height="130"><h2>${titre()}</h2>
+      <div class="field"><label for="lg-n">${L("Identifiant", "User name")}</label><input id="lg-n" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="${L("ex. : dmarie", "e.g. dmarie")}"><div class="sub" style="margin:4px 0 0">${L("Première lettre du nom, puis prénom. Marie Dupont : dmarie", "First letter of your last name, then your first name. Marie Dupont: dmarie")}</div></div>
+      <div class="field"><label for="lg-p">${L("Code", "Code")}</label><input id="lg-p" type="password" autocomplete="current-password"></div>
+      <div class="error" ${msg ? "" : "hidden"} role="alert">${esc(msg || "")}</div><button class="btn primary">${L("Entrer", "Sign in")}</button>
+      <div class="sub" style="margin:0">${L("Code oublié ? Demande-en un nouveau à ton coach.", "Forgot your code? Ask your coach for a new one.")}</div>
+      <button type="button" class="btn" id="lg-ret" style="width:100%;justify-content:center">${L("← Accueil", "← Home")}</button>${langues()}</form>`;
+    document.body.appendChild(d); document.documentElement.lang = EN ? "en" : "fr";
+    choixLangue(d, () => login());
+    d.querySelector("#lg-ret").onclick = () => portail();
+    const f = d.querySelector("form"), err = d.querySelector(".error");
+    f.onsubmit = async (e) => {
+      e.preventDefault(); const b = f.querySelector(".primary"), n = f.querySelector("#lg-n").value.trim(), p = f.querySelector("#lg-p").value; if (!n || !p) return; b.disabled = true;
+      const error = await entrer(n.includes("@") ? n.toLowerCase() : slug(n), p);
+      if (error) { b.disabled = false; err.hidden = false; err.textContent = raison(error); }
+    };
+  }
+  async function start() {
+    const m = moi()?.login ? moi() : moi(null), { data } = await sb.auth.getSession(), u = data.session && data.session.user;
+    if (!u) return portail();
+    if (m && m.uid === u.id && ouvert() !== u.id) return portail();
+    const { data: p, error } = await sb.from("profils").select("uid,role,adm,n,tm,login").eq("uid", u.id).maybeSingle();
+    if (error) return portail(L("Connexion impossible. Vérifie ton réseau.", "Unable to connect. Check your network."));
+    if (!p) { await sb.auth.signOut({ scope: "local" }); return portail(L("Ce compte n'a pas encore d'accès au carnet.", "This account has no access yet.")); }
+    if (p.adm) { const x = { uid: p.uid, n: p.n, login: u.email }; moi(x); if (ouvert() !== u.id) return portail(); }
+    R.me = p; R.espace = esp; document.getElementById("login")?.remove(); live(); R.notif.rappeler().catch(() => {});
+    const a = document.createElement("script"); a.textContent = document.getElementById("app").textContent; document.body.appendChild(a);
+  }
+  start();
+})();
