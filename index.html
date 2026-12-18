@@ -5626,6 +5626,8 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
       <select data-bdd ${at} aria-label="Jour" style="flex:1"><option value="">Jour</option>${Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, "0")).map((v) => `<option value="${v}" ${v === d ? "selected" : ""}>${Number(v)}</option>`).join("")}</select>
       <select data-bdm ${at} aria-label="Mois" style="flex:2"><option value="">Mois</option>${Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, "0")).map((v) => `<option value="${v}" ${v === m ? "selected" : ""}>${esc(new Date(2024, Number(v) - 1, 1).toLocaleDateString(LOC(), { month: "long" }))}</option>`).join("")}</select></div></div>`;
   };
+  // Champs de date : un clic n'importe où dans la case ouvre directement le calendrier (ordinateur comme téléphone)
+  document.addEventListener("click", (e) => { const i = e.target.closest && e.target.closest('input[type="date"]'); if (i && !i.disabled && !i.readOnly && typeof i.showPicker === "function") { try { i.showPicker(); } catch {} } });
   document.addEventListener("change", async (e) => {
     const sel = e.target.closest("[data-bdd],[data-bdm]"); if (!sel) return;
     const box = sel.parentElement, d = box.querySelector("[data-bdd]").value, m = box.querySelector("[data-bdm]").value;
