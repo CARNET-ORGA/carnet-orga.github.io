@@ -4846,7 +4846,7 @@ GUIDES.tactique = {
       // Départ un autre jour que le match : on l'affiche aussi ce jour-là
       const trips = filtered().filter((x) => isMatch(x) && x.date !== day && x.date >= today && tripOf(x)?.dep.date === day);
       html += `<div class="wk-day ${day === today ? "today" : day < today ? "past" : ""}${items.length || trips.length ? "" : " rest"}">
-        <div class="wk-head"><span><b>${esc(dd.toLocaleDateString(LOC(), { weekday: "long" }))}</b> <small>${esc(dd.toLocaleDateString(LOC(), { day: "numeric", month: "long" }))}${day === today ? " · aujourd'hui" : ""}</small></span>
+        <div class="wk-head"><span><b>${esc(dd.toLocaleDateString(LOC(), { weekday: "long" }))}</b> <small>${esc(dd.toLocaleDateString(LOC(), { day: "numeric", month: "long" }))}${day === today ? " · aujourd'hui" : ""}</small>${bdayLine(bds, day)}</span>
           <button class="wk-add" data-newday="${day}" aria-label="Ajouter un évènement le ${esc(dd.toLocaleDateString(LOC(), { weekday: "long", day: "numeric", month: "long" }))}">+ Ajouter</button></div>
         ${trips.map((x) => `<button class="wk-s" data-session="${esc(x.id)}"><span class="t">🚌 Départ pour ${esc(x.opp)}</span><span class="m"><span class="tm">${esc(tripOf(x).dep.time)}</span>${fmtMin(tripOf(x).min)} de route</span></button>`).join("")}${items.length ? items.map((x) => {
           if (isMatch(x)) return `<button class="wk-s match" data-session="${esc(x.id)}"><span class="t">🏆 ${esc(sTitle(x))}</span>${matchPill(x)}
@@ -4858,7 +4858,7 @@ GUIDES.tactique = {
           const rate = x.date <= today || isDone(x) ? `<button type="button" class="btn${over && !isDone(x) ? " primary" : ""}" data-bilan="${esc(x.id)}">${isDone(x) ? "⭐ Voir le bilan" : "⭐ Évaluer"}</button>` : "";
           return `<button class="wk-s" data-session="${esc(x.id)}"><span class="t">${x.kind === "individuelle" ? avatar(playerOf(x), "sm") + " " : ""}${shootIc(x)}${esc(sTitle(x))}</span>${pill}
             <span class="m">${x.time ? `<span class="tm">${esc(x.time)}${x.end ? "–" + esc(x.end) : ""}</span>` : ""}${esc(teamName(x.teamId))}${x.place ? " · " + esc(x.place) : ""}${x.kind === "individuelle" ? " · individuelle : " + esc(x.player || "") : ""} · ${(x.exercises || []).length} exercice${(x.exercises || []).length > 1 ? "s" : ""} · ${fmtMin(totalMin(x))}</span></button><div class="wk-acts">${fill}${rate}</div>`;
-        }).join("") : trips.length ? "" : `<div class="wk-empty">Repos</div>`}${rdvDay(day)}${bdayLine(bds, day)}
+        }).join("") : trips.length ? "" : `<div class="wk-empty">Repos</div>`}${rdvDay(day)}
       </div>`;
     }
     html += `</div>`;
@@ -5494,7 +5494,7 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
   }
   // Anniversaires : jour et mois seulement (« MM-JJ »), saisis par le staff dans la fiche de la joueuse
   const bdayOf = (p) => (p && typeof p === "object" && /^\d\d-\d\d$/.test(p.bday || "") ? p.bday : "");
-  const bdayLine = (names, day) => names.filter(([, d]) => d === day.slice(5)).map(([n]) => `<div class="wk-s bday"><span class="t">🎂 Anniversaire de ${esc(n)}</span></div>`).join("");
+  const bdayLine = (names, day) => names.filter(([, d]) => d === day.slice(5)).map(([n]) => `<span class="wk-bd" style="display:block;margin-top:3px;font-size:.88rem;font-weight:700;color:var(--accent);text-transform:none;letter-spacing:0">🎂 Anniversaire de ${esc(n)}</span>`).join("");
   const staffBdayList = () => contacts().filter((c) => /^\d\d-\d\d$/.test(c.bd || "")).map((c) => [firstName(c.n), c.bd]);
   const staffBdays = () => [...state.teams.filter((t) => state.filter === "all" || t.id === state.filter).flatMap((t) => nameLabels(t).map((x, i) => [x.label, bdayOf((t.players || [])[i])]).filter((x) => x[1])), ...staffBdayList()];
   function staffBdaySheet() {
@@ -5858,11 +5858,13 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
       const X0 = M + DAYW;
       // Jours
       const all = state.sessions.filter((x) => x.teamId === team.id && x.kind !== "reunion");
+      // Anniversaires (joueuses de l'équipe et staff) : écrits sous la date du jour
+      const bdAll = [...nameLabels(team).map((x, i) => [x.label, bdayOf((team.players || [])[i])]).filter((x) => x[1]), ...staffBdayList()];
       const rows = Array.from({ length: 7 }, (_, i) => {
         const d = addDays(mon, i), parts = [[], [], []], put = (x, t) => parts[!t || t < "12:00" ? 0 : t < "18:00" ? 1 : 2].push({ ...x, t: t || "" });
         all.forEach((x) => { if (x.date === d) put({ s: x }, x.time); else if (isMatch(x) && x.date >= todayISO()) { const t = tripOf(x); if (t && t.dep.date === d) put({ s: x, trip: true }, t.dep.time); } });
         parts.forEach((l) => l.sort((a, b) => a.t.localeCompare(b.t)));
-        return { d, parts, rest: parts.every((l) => !l.length) };
+        return { d, parts, rest: parts.every((l) => !l.length), bd: bdAll.filter((x) => x[1] === d.slice(5)).map((x) => x[0]) };
       });
       // Largeur d'un créneau = base + échelle x durée, avec la même échelle pour toute la semaine ;
       // chaque colonne (matin, après-midi, soir) prend la largeur de sa journée la plus longue
@@ -5883,6 +5885,8 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
       const search = (kMin, qMax) => { for (let k1 = 1.15; k1 >= kMin; k1 -= 0.05) for (let q1 = 0; q1 <= qMax + 0.01; q1 += 0.1) if (attempt(k1, q1)) return true; return false; };
       if (!slots.length) hs = rows.map(() => RESTH);
       else if (!search(0.85, 0.5) && !search(0.7, 1) && !search(0.55, 1.5)) { attempt(0.55, 1.5); hs = rows.map((r) => (r.rest ? RESTH : (avail - RESTH * rows.filter((x) => x.rest).length) / rows.filter((x) => !x.rest).length)); }
+      const bdTxt = (r) => { if (!r.bd.length) return []; doc.setFont("helvetica", "bold"); doc.setFontSize(8); return [r.bd.length > 1 ? "Anniversaires" : "Anniversaire", ...r.bd.flatMap((n) => doc.splitTextToSize(pdfTxt(n), DAYW - GAP - 1.6))]; };
+      hs = hs.map((h, i) => (rows[i].bd.length ? Math.max(h, 12 + bdTxt(rows[i]).length * 3.4) : h));
       const left = Math.max(0, avail - sum(hs)), wt = rows.map((r) => (r.rest ? 1 : 2)), sw = sum(wt);
       hs = hs.map((h, i) => h + Math.min((left * wt[i]) / sw, rows[i].rest ? 24 : 48));
       const pw = partsW(q, ech), spare = Math.max(0, FULL - sum(pw)) / 3, PW = pw.map((w) => w + spare), PX = [X0, X0 + PW[0], X0 + PW[0] + PW[1], X0 + FULL];
@@ -5893,8 +5897,10 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
         const h = hs[i], dd = new Date(row.d + "T12:00:00"), off = row.rest;
         doc.setFillColor(...(off ? SOFT : BLUE)); doc.roundedRect(M, y + GAP / 2, DAYW - GAP, h - GAP, 1.2, 1.2, "F");
         doc.setTextColor(...(off ? NAVY : WHITE)); doc.setFont("helvetica", "bold"); doc.setFontSize(10); const cx = M + (DAYW - GAP) / 2;
-        doc.text(pdfTxt(dd.toLocaleDateString(LOC(), { weekday: "long" })).replace(/^./, (c) => c.toUpperCase()), cx, y + h / 2 - 0.6, { align: "center" });
-        doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text(dm(row.d), cx, y + h / 2 + 3.6, { align: "center" });
+        const bl = bdTxt(row), y0 = y + h / 2 - (bl.length ? bl.length * 3.4 / 2 + 0.8 : 0);
+        doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text(pdfTxt(dd.toLocaleDateString(LOC(), { weekday: "long" })).replace(/^./, (c) => c.toUpperCase()), cx, y0 - 0.6, { align: "center" });
+        doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text(dm(row.d), cx, y0 + 3.6, { align: "center" });
+        if (bl.length) { doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(...(off ? BLUE : [255, 214, 102])); bl.forEach((t, j) => doc.text(t, cx, y0 + 8 + j * 3.4, { align: "center" })); }
         for (let c = 0; c < 3;) {
           if (!row.parts[c].length) { let e = c; while (e < 3 && !row.parts[e].length) e++; restBox(PX[c], y, PX[e] - PX[c], h); c = e; continue; }
           let bx = PX[c];
@@ -7345,9 +7351,9 @@ const b = e.target.querySelector("[type=submit]"); b.disabled = true;
     const planned = mine.some((x) => x.k !== "match" && x.k !== "rdv" && x.d >= start && x.d <= end);
     for (let i = 0; i < 7; i++) {
       const day = addDays(start, i), dd = new Date(day + "T12:00:00"), items = mine.filter((x) => x.d === day && x.k !== "rdv"), med = mine.filter((x) => x.d === day && x.k === "rdv"), trips = mine.filter((x) => x.trip && x.trip.d === day && x.d !== day);
-      h += `<div class="wk-day ${day === today ? "today" : day < today ? "past" : ""}${items.length || trips.length || !planned ? "" : " rest"}"><div class="wk-head"><span><b>${esc(dl(dd, { weekday: "long" }))}</b> <small>${esc(dl(dd, { day: "numeric", month: "long" }))}${day === today ? " · aujourd'hui" : ""}</small></span></div>
+      h += `<div class="wk-day ${day === today ? "today" : day < today ? "past" : ""}${items.length || trips.length || !planned ? "" : " rest"}"><div class="wk-head"><span><b>${esc(dl(dd, { weekday: "long" }))}</b> <small>${esc(dl(dd, { day: "numeric", month: "long" }))}${day === today ? " · aujourd'hui" : ""}</small>${bdayLine(team.bd || [], day)}</span></div>
         ${trips.map((x) => `<div class="wk-s"><span class="t">🚌 Départ pour ${esc(x.opp)}</span><span></span><span class="m"><span class="tm">${esc(x.trip.t)}</span>${fmtMin(x.trip.min)} de route</span></div>`).join("")}
-        ${items.map((x) => `<div class="wk-s${x.k === "match" ? " match" : ""}"><span class="t">${ic[x.k] || ""}${esc(x.l)}</span>${pill(x)}<span class="m">${hours(x) ? `<span class="tm">${hours(x)}</span>` : ""}${esc([x.p, x.r].filter(Boolean).join(" · "))}${x.trip ? `<br>🚌 Départ ${x.trip.d === x.d ? "" : esc(fmtDay(x.trip.d)) + " "}à ${esc(x.trip.t)} (${fmtMin(x.trip.min)} de route)` : ""}</span></div>`).join("") || (trips.length ? "" : planned ? `<div class="wk-empty">Repos</div>` : `<div class="sub" style="margin:6px 0 2px">Planning à venir</div>`)}${med.map((x) => `<button class="wk-s" data-rdvmine="${esc(x.id)}"><span class="t"${x.st === "del" || x.st === "delask" ? ' style="text-decoration:line-through"' : ""}>${RDV_T[x.ty][1]}${esc(x.l)}</span>${rdvPill(x)}<span class="m"><span class="tm">${hours(x)}</span>${esc(x.p || "")}</span></button>`).join("")}${bdayLine(team.bd || [], day)}</div>`;
+        ${items.map((x) => `<div class="wk-s${x.k === "match" ? " match" : ""}"><span class="t">${ic[x.k] || ""}${esc(x.l)}</span>${pill(x)}<span class="m">${hours(x) ? `<span class="tm">${hours(x)}</span>` : ""}${esc([x.p, x.r].filter(Boolean).join(" · "))}${x.trip ? `<br>🚌 Départ ${x.trip.d === x.d ? "" : esc(fmtDay(x.trip.d)) + " "}à ${esc(x.trip.t)} (${fmtMin(x.trip.min)} de route)` : ""}</span></div>`).join("") || (trips.length ? "" : planned ? `<div class="wk-empty">Repos</div>` : `<div class="sub" style="margin:6px 0 2px">Planning à venir</div>`)}${med.map((x) => `<button class="wk-s" data-rdvmine="${esc(x.id)}"><span class="t"${x.st === "del" || x.st === "delask" ? ' style="text-decoration:line-through"' : ""}>${RDV_T[x.ty][1]}${esc(x.l)}</span>${rdvPill(x)}<span class="m"><span class="tm">${hours(x)}</span>${esc(x.p || "")}</span></button>`).join("")}</div>`;
     }
     return h + `</div>`;
   }
