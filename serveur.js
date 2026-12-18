@@ -187,6 +187,7 @@
   // ---------- messagerie : bulle flottante en bas à droite ----------
   // Conversations : « tous » (tout le monde), « staff » (staff seulement), « p:uidA:uidB » (à deux). La base ne laisse lire que ses propres conversations.
   R.msg = {
+    groupes: async () => { const { data, error } = await sb.rpc("msg_groupes"); if (error) throw error; return (data || []).map((x) => (typeof x === "string" ? x : x.msg_groupes)).filter(Boolean); },
     annuaire: async () => { const { data, error } = await sb.rpc("msg_annuaire"); if (error) throw error; return data || []; },
     lire: async (depuis) => { const { data, error } = await sb.rpc("msg_lire", { p_depuis: depuis || null }); if (error) throw error; return data || []; },
     envoyer: async (conv, txt) => { const { data, error } = await sb.rpc("msg_envoyer", { p_conv: conv, p_txt: txt }); if (error) throw error; if (data && data.id) try { sb.functions.invoke("notif", { body: { action: "message", id: data.id } }).catch(() => {}); } catch {} return data; },
@@ -194,7 +195,7 @@
   function messagerie() {
     if (document.getElementById("msg-bulle")) return;
     const me = R.me, staff = me.role === "staff", KEY = "carnet:msglu:" + me.uid;
-    let gens = [], msgs = [], dernier = null, ouvert = false, conv = null, minuteur = 0, charge = false, vu = false;
+    let gens = [], grp = null, msgs = [], dernier = null, ouvert = false, conv = null, minuteur = 0, charge = false, vu = false;
     let lu = {}; try { lu = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
     if (!lu) lu = {};
     const garder = () => { try { localStorage.setItem(KEY, JSON.stringify(lu)); } catch {} };
@@ -202,8 +203,9 @@
     const privee = (uid) => "p:" + [me.uid, uid].sort().join(":");
     const autreDe = (c) => c.slice(2).split(":").find((x) => x !== me.uid);
     const qui = (uid) => gens.find((g) => g.uid === uid);
-    const titre = (c) => (c === "tous" ? L("Tout le monde", "Everyone") : c === "staff" ? L("Staff", "Staff") : (qui(autreDe(c)) || {}).n || L("Conversation", "Conversation"));
-    const sousTitre = (c) => (c === "tous" ? L("Staff et joueuses", "Staff and players") : c === "staff" ? L("Visible par le staff seulement", "Visible to staff only") : (qui(autreDe(c)) || {}).role === "staff" ? "Staff" : L("Joueuse", "Player"));
+    const GRP = { "g:sport": [L("Staff technique", "Technical staff"), L("Pôle sportif", "Sports staff"), "🏀"], "g:adm": [L("Staff administratif", "Administrative staff"), L("Pôle administratif", "Administration"), "🗂️"], "g:med": [L("Staff médical", "Medical staff"), L("Pôle médical", "Medical staff"), "🩺"], "g:medsport": [L("Staff médical + technique", "Medical + technical staff"), L("Pôles médical et sportif", "Medical and sports staff"), "🩺"], "g:sportadm": [L("Staff technique + administratif", "Technical + administrative staff"), L("Pôles sportif et administratif", "Sports staff and administration"), "🤝"] };
+    const titre = (c) => (GRP[c] ? GRP[c][0] : c === "tous" ? L("Tout le monde", "Everyone") : c === "staff" ? L("Staff", "Staff") : (qui(autreDe(c)) || {}).n || L("Conversation", "Conversation"));
+    const sousTitre = (c) => (GRP[c] ? GRP[c][1] : c === "tous" ? L("Staff et joueuses", "Staff and players") : c === "staff" ? L("Visible par le staff seulement", "Visible to staff only") : (qui(autreDe(c)) || {}).role === "staff" ? "Staff" : L("Joueuse", "Player"));
     const nonLus = (c) => msgs.filter((m) => m.conv === c && m.de !== me.uid && (!lu[c] || m.at > lu[c])).length;
     const heure = (iso) => new Date(iso).toLocaleTimeString(EN ? "en-GB" : "fr-FR", { hour: "2-digit", minute: "2-digit" });
     const jour = (iso) => { const d = new Date(iso), t = new Date(); const y = new Date(); y.setDate(t.getDate() - 1); return d.toDateString() === t.toDateString() ? L("Aujourd'hui", "Today") : d.toDateString() === y.toDateString() ? L("Hier", "Yesterday") : d.toLocaleDateString(EN ? "en-GB" : "fr-FR", { weekday: "long", day: "numeric", month: "long" }); };
@@ -245,17 +247,18 @@
     document.body.append(bulle, pan);
 
     const badge = () => { const n = convs().reduce((a, c) => a + nonLus(c), 0), b = bulle.querySelector("b"); b.hidden = !n; b.textContent = n > 99 ? "99+" : String(n); };
-    const convs = () => ["tous", ...(staff ? ["staff"] : []), ...gens.filter((g) => g.uid !== me.uid).map((g) => privee(g.uid))];
+    const groupes = () => ["tous", ...(staff ? ["staff"] : []), ...(grp || [])];
+    const convs = () => [...groupes(), ...gens.filter((g) => g.uid !== me.uid).map((g) => privee(g.uid))];
     const dernierDe = (c) => { for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].conv === c) return msgs[i]; return null; };
 
     function liste() {
-      const ligne = (c) => { const d = dernierDe(c), n = nonLus(c), t = titre(c); return `<button type="button" class="mp-c" data-conv="${esc(c)}"><span class="av" aria-hidden="true">${c === "tous" ? "👥" : c === "staff" ? "🔒" : esc(prenom(t)[0].toUpperCase())}</span><span class="t"><b>${esc(t)}</b><small>${d ? esc((d.de === me.uid ? L("Toi", "You") : prenom(d.de_n)) + " : " + d.txt.replace(/\s+/g, " ")) : esc(sousTitre(c))}</small></span>${n ? `<i>${n}</i>` : ""}</button>`; };
+      const ligne = (c) => { const d = dernierDe(c), n = nonLus(c), t = titre(c); return `<button type="button" class="mp-c" data-conv="${esc(c)}"><span class="av" aria-hidden="true">${GRP[c] ? GRP[c][2] : c === "tous" ? "👥" : c === "staff" ? "🔒" : esc(prenom(t)[0].toUpperCase())}</span><span class="t"><b>${esc(t)}</b><small>${d ? esc((d.de === me.uid ? L("Toi", "You") : prenom(d.de_n)) + " : " + d.txt.replace(/\s+/g, " ")) : esc(sousTitre(c))}</small></span>${n ? `<i>${n}</i>` : ""}</button>`; };
       const autres = convs().filter((c) => c.startsWith("p:")).sort((a, b) => ((dernierDe(b) || {}).at || "").localeCompare((dernierDe(a) || {}).at || "") || titre(a).localeCompare(titre(b)));
       const st = autres.filter((c) => (qui(autreDe(c)) || {}).role === "staff"), jo = autres.filter((c) => !st.includes(c));
       const recents = autres.filter((c) => dernierDe(c));
       pan.innerHTML = `<div class="mp-h"><strong>${L("Messagerie", "Messages")}<small>${L("Écris à tout le monde ou à une personne", "Write to everyone or to one person")}</small></strong><button type="button" data-x aria-label="${L("Fermer", "Close")}">✕</button></div>
         <div class="mp-b">${charge ? "" : `<div class="mp-vide">${L("Chargement…", "Loading…")}</div>`}
-          ${charge ? `<div class="mp-sec">${L("Groupes", "Groups")}</div>${["tous", ...(staff ? ["staff"] : [])].map(ligne).join("")}
+          ${charge ? `<div class="mp-sec">${L("Groupes", "Groups")}</div>${groupes().map(ligne).join("")}
           ${recents.length ? `<div class="mp-sec">${L("Conversations récentes", "Recent conversations")}</div>${recents.map(ligne).join("")}` : ""}
           ${st.filter((c) => !dernierDe(c)).length ? `<div class="mp-sec">Staff</div>${st.filter((c) => !dernierDe(c)).map(ligne).join("")}` : ""}
           ${jo.filter((c) => !dernierDe(c)).length ? `<div class="mp-sec">${L("Joueuses", "Players")}</div>${jo.filter((c) => !dernierDe(c)).map(ligne).join("")}` : ""}` : ""}
@@ -286,6 +289,7 @@
     async function relever() {
       try {
         if (!gens.length) gens = await R.msg.annuaire();
+        if (!grp) grp = staff ? await R.msg.groupes().catch(() => []) : [];
         const n = await R.msg.lire(dernier);
         if (n.length) { for (const m of n) if (!msgs.some((x) => x.id === m.id)) msgs.push(m); msgs.sort((a, b) => a.at.localeCompare(b.at)); dernier = msgs[msgs.length - 1].at; }
         charge = true; badge();
