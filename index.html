@@ -5876,17 +5876,18 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
       const wordsFit = (x, w, k) => lines(x).every(([t, z, st], n) => { doc.setFont("helvetica", st); doc.setFontSize(z * k * (n ? 1 : 0.8)); return Math.max(...pdfTxt(t).split(/\s+/).map((m) => doc.getTextWidth(m))) <= w; });
       let k = 0.6, q = 1, ech = scaleFor(1), hs = null;
       const slotW = (x) => ech * (q + hours(x)), inner = (x) => slotW(x) - GAP - 2 * 1.1;
+      // Un jour avec anniversaire(s) a besoin d'un peu de hauteur pour l'écrire sous la date
+      const bdTxt = (r) => { if (!r.bd.length) return []; doc.setFont("helvetica", "bold"); doc.setFontSize(8); return [r.bd.length > 1 ? "Anniversaires" : "Anniversaire", ...r.bd.flatMap((n) => doc.splitTextToSize(pdfTxt(n), DAYW - GAP - 1.6))]; };
+      const bdMin = rows.map((r) => (r.bd.length ? 12 + bdTxt(r).length * 3.4 : 0));
       const attempt = (k1, q1) => {
         k = k1; q = q1; ech = scaleFor(q1);
         if (!slots.every((x) => wordsFit(x, inner(x), k))) return false;
-        hs = rows.map((r) => (r.rest ? RESTH : Math.max(14, ...r.parts.flat().map((x) => fit(lines(x), inner(x), k).h + 2 * 1.2 + GAP))));
+        hs = rows.map((r, i) => Math.max(bdMin[i], r.rest ? RESTH : Math.max(14, ...r.parts.flat().map((x) => fit(lines(x), inner(x), k).h + 2 * 1.2 + GAP))));
         return sum(hs) <= avail;
       };
       const search = (kMin, qMax) => { for (let k1 = 1.15; k1 >= kMin; k1 -= 0.05) for (let q1 = 0; q1 <= qMax + 0.01; q1 += 0.1) if (attempt(k1, q1)) return true; return false; };
-      if (!slots.length) hs = rows.map(() => RESTH);
-      else if (!search(0.85, 0.5) && !search(0.7, 1) && !search(0.55, 1.5)) { attempt(0.55, 1.5); hs = rows.map((r) => (r.rest ? RESTH : (avail - RESTH * rows.filter((x) => x.rest).length) / rows.filter((x) => !x.rest).length)); }
-      const bdTxt = (r) => { if (!r.bd.length) return []; doc.setFont("helvetica", "bold"); doc.setFontSize(8); return [r.bd.length > 1 ? "Anniversaires" : "Anniversaire", ...r.bd.flatMap((n) => doc.splitTextToSize(pdfTxt(n), DAYW - GAP - 1.6))]; };
-      hs = hs.map((h, i) => (rows[i].bd.length ? Math.max(h, 12 + bdTxt(rows[i]).length * 3.4) : h));
+      if (!slots.length) hs = rows.map((r, i) => Math.max(bdMin[i], RESTH));
+      else if (!search(0.85, 0.5) && !search(0.7, 1) && !search(0.55, 1.5)) { attempt(0.55, 1.5); const fixed = rows.map((r, i) => (r.rest ? Math.max(bdMin[i], RESTH) : 0)), busy = rows.filter((x) => !x.rest).length; hs = rows.map((r, i) => (r.rest ? fixed[i] : Math.max(bdMin[i], (avail - sum(fixed)) / busy))); }
       const left = Math.max(0, avail - sum(hs)), wt = rows.map((r) => (r.rest ? 1 : 2)), sw = sum(wt);
       hs = hs.map((h, i) => h + Math.min((left * wt[i]) / sw, rows[i].rest ? 24 : 48));
       const pw = partsW(q, ech), spare = Math.max(0, FULL - sum(pw)) / 3, PW = pw.map((w) => w + spare), PX = [X0, X0 + PW[0], X0 + PW[0] + PW[1], X0 + FULL];
