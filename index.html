@@ -465,6 +465,14 @@ svg.court { display: block; width: 100%; height: auto; border-radius: 10px; }
 .g-body p { margin: 0; max-width: 65ch; }
 .g-body h4 { margin: 4px 0 0; font-family: var(--f-display); text-transform: uppercase; letter-spacing: .05em; font-size: .95rem; color: var(--court); }
 .g-body ul { margin: 0; padding-left: 1.15em; display: flex; flex-direction: column; gap: 5px; max-width: 65ch; }
+  /* Théorie : le texte occupe toute la largeur */
+  .g-body p, .g-body ul, .g-intro { max-width: none; }
+  .g-ghead { display: flex; gap: 6px; align-items: stretch; }
+  .g-ghead [data-ggroup] { flex: 1; min-width: 0; }
+  .g-ghead .g-gedit { flex: none; width: auto; padding: 0 12px; font-size: .9rem; }
+  .guide > summary { grid-template-columns: 1fr auto auto; }
+  .guide > summary .g-edit { grid-row: 1 / span 2; grid-column: 2; width: auto; padding: 7px 11px; font-size: .85rem; }
+  .guide > summary .g-chev { grid-column: 3; }
 .g-body li b { font-weight: 600; }
 .g-err { background: var(--bad-soft); border-radius: 10px; padding: 10px 12px; }
 .g-err h4 { color: var(--bad); margin: 0 0 6px; }
@@ -3921,7 +3929,7 @@ GUIDES.tactique = {
   function renderGuide(g) {
     const linked = (names) => (names || []).map((n) => drillByName(n)).filter(Boolean);
     const secHTML = (s) => `<details class="guide" id="g-${esc(s.id)}">
-        <summary><span class="g-title">${esc(s.title)}</span><span class="g-chev" aria-hidden="true">›</span><span class="g-sub">${esc(s.sub || "")}</span></summary>
+        <summary><span class="g-title">${esc(s.title)}</span><button type="button" class="btn g-edit" data-thedit="${esc(s.id)}" onclick="event.preventDefault()" aria-label="Modifier ${esc(s.title)}">✏️ Modifier</button><span class="g-chev" aria-hidden="true">›</span><span class="g-sub">${esc(s.sub || "")}</span></summary>
         <div class="g-body">
           ${s.intro ? `<p>${esc(s.intro)}</p>` : ""}
           ${(s.dgs || []).map((d, i) => `<div class="g-dg"><span class="g-dg-title">${esc(d.title)}</span><div data-gdg="${esc(s.id)}:${i}"></div></div>`).join("")}
@@ -3930,7 +3938,6 @@ GUIDES.tactique = {
           ${s.errors ? `<div class="g-err"><h4>Erreurs fréquentes</h4><ul>${s.errors.map((e) => `<li>${fmtItem(e)}</li>`).join("")}</ul></div>` : ""}
           ${s.tip ? `<div class="g-tip"><h4>Conseil de coach</h4><p>${esc(s.tip)}</p></div>` : ""}
           ${linked(s.drills).length ? `<div><h4>Exercices pour travailler</h4><div class="g-drills" style="margin-top:6px">${linked(s.drills).map((d) => `<button class="chip" data-gdrill="${esc(d.id)}">${esc(d.name)}</button>`).join("")}</div></div>` : ""}
-          <div class="actions"><button type="button" class="btn" data-thedit="${esc(s.id)}">✏️ Modifier</button></div>
         </div>
       </details>`;
     const groups = g.groups;
@@ -3942,8 +3949,8 @@ GUIDES.tactique = {
       return `<p class="g-intro">${esc(g.intro)}</p>
         <div class="g-groups" role="list" aria-label="Thèmes">${groups.map((x) => {
           const list = g.sections.filter((s) => s.group === x.id), open = x.id === curId, pj = state.view === "projet";
-          return `<div class="g-group" role="listitem"><button type="button" data-ggroup="${esc(x.id)}" aria-expanded="${open}" aria-pressed="${open}"><span>${esc(x.label)}</span><span class="g-gcount">${pj ? list.filter(pjFull).length + "/" : ""}${list.length}<span class="g-gchev" aria-hidden="true">›</span></span></button>
-            ${open ? `<div class="g-group-body"><p class="g-group-intro">${esc(x.sub)}</p>${list.map(pj ? pjHTML : secHTML).join("")}<div class="actions" style="margin-top:10px"><button type="button" class="btn" data-thadd="${esc(x.id)}">+ Ajouter ${pj ? "un espace" : "une partie"}</button>${pj ? `<button type="button" class="btn" data-pjpdf="${esc(x.id)}">📄 Ajouter un PDF</button>` : ""}<button type="button" class="btn" data-thgroup="${esc(x.id)}">✏️ Modifier le thème</button></div></div>` : ""}</div>`;
+          return `<div class="g-group" role="listitem"><div class="g-ghead"><button type="button" data-ggroup="${esc(x.id)}" aria-expanded="${open}" aria-pressed="${open}"><span>${esc(x.label)}</span><span class="g-gcount">${pj ? list.filter(pjFull).length + "/" : ""}${list.length}<span class="g-gchev" aria-hidden="true">›</span></span></button><button type="button" class="btn g-gedit" data-thgroup="${esc(x.id)}" aria-label="Modifier le thème ${esc(x.label)}">✏️ Modifier</button></div>
+            ${open ? `<div class="g-group-body"><p class="g-group-intro">${esc(x.sub)}</p>${list.map(pj ? pjHTML : secHTML).join("")}<div class="actions" style="margin-top:10px"><button type="button" class="btn" data-thadd="${esc(x.id)}">+ Ajouter ${pj ? "un espace" : "une partie"}</button>${pj ? `<button type="button" class="btn" data-pjpdf="${esc(x.id)}">📄 Ajouter un PDF</button>` : ""}</div></div>` : ""}</div>`;
         }).join("")}</div><div class="actions"><button type="button" class="btn" data-thgroup="">+ Ajouter un thème</button></div>${gone}`;
     }
     return `<p class="g-intro">${esc(g.intro)}</p>
