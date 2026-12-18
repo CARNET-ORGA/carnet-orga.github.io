@@ -184,6 +184,125 @@
       if (error) { b.disabled = false; err.hidden = false; err.textContent = raison(error); }
     };
   }
+  // ---------- messagerie : bulle flottante en bas à droite ----------
+  // Conversations : « tous » (tout le monde), « staff » (staff seulement), « p:uidA:uidB » (à deux). La base ne laisse lire que ses propres conversations.
+  R.msg = {
+    annuaire: async () => { const { data, error } = await sb.rpc("msg_annuaire"); if (error) throw error; return data || []; },
+    lire: async (depuis) => { const { data, error } = await sb.rpc("msg_lire", { p_depuis: depuis || null }); if (error) throw error; return data || []; },
+    envoyer: async (conv, txt) => { const { data, error } = await sb.rpc("msg_envoyer", { p_conv: conv, p_txt: txt }); if (error) throw error; return data; },
+  };
+  function messagerie() {
+    if (document.getElementById("msg-bulle")) return;
+    const me = R.me, staff = me.role === "staff", KEY = "carnet:msglu:" + me.uid;
+    let gens = [], msgs = [], dernier = null, ouvert = false, conv = null, minuteur = 0, charge = false, vu = false;
+    let lu = {}; try { lu = JSON.parse(localStorage.getItem(KEY) || "null"); } catch {}
+    if (!lu) lu = {};
+    const garder = () => { try { localStorage.setItem(KEY, JSON.stringify(lu)); } catch {} };
+    const prenom = (n) => String(n || "").trim().split(/\s+/)[0] || "?";
+    const privee = (uid) => "p:" + [me.uid, uid].sort().join(":");
+    const autreDe = (c) => c.slice(2).split(":").find((x) => x !== me.uid);
+    const qui = (uid) => gens.find((g) => g.uid === uid);
+    const titre = (c) => (c === "tous" ? L("Tout le monde", "Everyone") : c === "staff" ? L("Staff", "Staff") : (qui(autreDe(c)) || {}).n || L("Conversation", "Conversation"));
+    const sousTitre = (c) => (c === "tous" ? L("Staff et joueuses", "Staff and players") : c === "staff" ? L("Visible par le staff seulement", "Visible to staff only") : (qui(autreDe(c)) || {}).role === "staff" ? "Staff" : L("Joueuse", "Player"));
+    const nonLus = (c) => msgs.filter((m) => m.conv === c && m.de !== me.uid && (!lu[c] || m.at > lu[c])).length;
+    const heure = (iso) => new Date(iso).toLocaleTimeString(EN ? "en-GB" : "fr-FR", { hour: "2-digit", minute: "2-digit" });
+    const jour = (iso) => { const d = new Date(iso), t = new Date(); const y = new Date(); y.setDate(t.getDate() - 1); return d.toDateString() === t.toDateString() ? L("Aujourd'hui", "Today") : d.toDateString() === y.toDateString() ? L("Hier", "Yesterday") : d.toLocaleDateString(EN ? "en-GB" : "fr-FR", { weekday: "long", day: "numeric", month: "long" }); };
+
+    const css = document.createElement("style");
+    css.textContent = `
+      .fab { bottom: calc(88px + env(safe-area-inset-bottom, 0px)) !important; }
+      #msg-bulle { position: fixed; z-index: 40; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(18px + env(safe-area-inset-bottom, 0px)); width: 58px; height: 58px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink, #fff); box-shadow: 0 6px 20px rgba(0,0,0,.25); display: grid; place-items: center; cursor: pointer; }
+      #msg-bulle svg { width: 28px; height: 28px; }
+      #msg-bulle b { position: absolute; top: -4px; right: -4px; min-width: 22px; height: 22px; padding: 0 6px; border-radius: 11px; background: #d62839; color: #fff; font: 700 .78rem/22px system-ui, sans-serif; text-align: center; border: 2px solid var(--bg, #fff); }
+      #msg-bulle b[hidden] { display: none; }
+      #msg-pan { position: fixed; z-index: 41; right: max(16px, env(safe-area-inset-right, 0px)); bottom: calc(88px + env(safe-area-inset-bottom, 0px)); width: min(380px, calc(100vw - 32px)); height: min(560px, calc(100dvh - 120px)); background: var(--surface, #fff); color: var(--fg, #0c1a33); border: 1px solid var(--line, #d6dfef); border-radius: 18px; box-shadow: 0 16px 48px rgba(0,0,0,.28); display: flex; flex-direction: column; overflow: hidden; }
+      #msg-pan[hidden] { display: none; }
+      @media (max-width: 600px) { #msg-pan { inset: calc(env(safe-area-inset-top, 0px) + 8px) 8px calc(84px + env(safe-area-inset-bottom, 0px)) 8px; width: auto; height: auto; } }
+      .mp-h { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--accent); color: var(--accent-ink, #fff); }
+      .mp-h strong { flex: 1; font-size: 1.05rem; line-height: 1.2; } .mp-h small { display: block; font-weight: 500; opacity: .85; font-size: .78rem; }
+      .mp-h button { background: rgba(255,255,255,.18); color: inherit; border: 0; border-radius: 10px; width: 36px; height: 36px; font-size: 1.1rem; cursor: pointer; flex: none; }
+      .mp-b { flex: 1; overflow-y: auto; padding: 8px 10px; overscroll-behavior: contain; }
+      .mp-c { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; padding: 10px 8px; border: 0; border-bottom: 1px solid var(--line, #d6dfef); background: transparent; color: inherit; cursor: pointer; font: inherit; }
+      .mp-c .av { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-weight: 700; flex: none; }
+      .mp-c span.t { flex: 1; min-width: 0; } .mp-c span.t b { display: block; } .mp-c span.t small { display: block; color: var(--muted, #55627b); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .mp-c i { font-style: normal; background: #d62839; color: #fff; border-radius: 11px; min-width: 22px; height: 22px; padding: 0 6px; font: 700 .78rem/22px system-ui, sans-serif; text-align: center; }
+      .mp-sec { font-size: .74rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted, #55627b); margin: 14px 6px 4px; font-weight: 700; }
+      .mp-j { text-align: center; font-size: .75rem; color: var(--muted, #55627b); margin: 12px 0 6px; }
+      .mp-m { max-width: 82%; margin: 4px 0; padding: 8px 11px; border-radius: 14px; background: color-mix(in srgb, var(--fg, #000) 7%, transparent); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.35; }
+      .mp-m.moi { margin-left: auto; background: var(--accent); color: var(--accent-ink, #fff); border-bottom-right-radius: 4px; } .mp-m:not(.moi) { border-bottom-left-radius: 4px; }
+      .mp-m small { display: block; font-size: .7rem; opacity: .75; margin-top: 3px; text-align: right; } .mp-m em { display: block; font-style: normal; font-weight: 700; font-size: .78rem; color: var(--accent); margin-bottom: 2px; }
+      .mp-f { display: flex; gap: 8px; padding: 10px; border-top: 1px solid var(--line, #d6dfef); align-items: flex-end; }
+      .mp-f textarea { flex: 1; resize: none; min-height: 42px; max-height: 120px; border: 1px solid var(--line, #d6dfef); border-radius: 12px; padding: 10px 12px; font: inherit; font-size: 16px; background: var(--bg, #fff); color: inherit; }
+      .mp-f button { flex: none; width: 46px; height: 46px; border-radius: 50%; border: 0; background: var(--accent); color: var(--accent-ink, #fff); font-size: 1.2rem; cursor: pointer; }
+      .mp-f button:disabled { opacity: .5; }
+      .mp-vide { color: var(--muted, #55627b); text-align: center; padding: 30px 16px; }`;
+    document.head.appendChild(css);
+    const bulle = document.createElement("button");
+    bulle.id = "msg-bulle"; bulle.type = "button"; bulle.setAttribute("aria-label", L("Messagerie", "Messages"));
+    bulle.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.9A8 8 0 1 1 21 12z"/></svg><b hidden></b>`;
+    const pan = document.createElement("section");
+    pan.id = "msg-pan"; pan.hidden = true; pan.setAttribute("role", "dialog"); pan.setAttribute("aria-label", L("Messagerie", "Messages"));
+    document.body.append(bulle, pan);
+
+    const badge = () => { const n = convs().reduce((a, c) => a + nonLus(c), 0), b = bulle.querySelector("b"); b.hidden = !n; b.textContent = n > 99 ? "99+" : String(n); };
+    const convs = () => ["tous", ...(staff ? ["staff"] : []), ...gens.filter((g) => g.uid !== me.uid).map((g) => privee(g.uid))];
+    const dernierDe = (c) => { for (let i = msgs.length - 1; i >= 0; i--) if (msgs[i].conv === c) return msgs[i]; return null; };
+
+    function liste() {
+      const ligne = (c) => { const d = dernierDe(c), n = nonLus(c), t = titre(c); return `<button type="button" class="mp-c" data-conv="${esc(c)}"><span class="av" aria-hidden="true">${c === "tous" ? "👥" : c === "staff" ? "🔒" : esc(prenom(t)[0].toUpperCase())}</span><span class="t"><b>${esc(t)}</b><small>${d ? esc((d.de === me.uid ? L("Toi", "You") : prenom(d.de_n)) + " : " + d.txt.replace(/\s+/g, " ")) : esc(sousTitre(c))}</small></span>${n ? `<i>${n}</i>` : ""}</button>`; };
+      const autres = convs().filter((c) => c.startsWith("p:")).sort((a, b) => ((dernierDe(b) || {}).at || "").localeCompare((dernierDe(a) || {}).at || "") || titre(a).localeCompare(titre(b)));
+      const st = autres.filter((c) => (qui(autreDe(c)) || {}).role === "staff"), jo = autres.filter((c) => !st.includes(c));
+      const recents = autres.filter((c) => dernierDe(c));
+      pan.innerHTML = `<div class="mp-h"><strong>${L("Messagerie", "Messages")}<small>${L("Écris à tout le monde ou à une personne", "Write to everyone or to one person")}</small></strong><button type="button" data-x aria-label="${L("Fermer", "Close")}">✕</button></div>
+        <div class="mp-b">${charge ? "" : `<div class="mp-vide">${L("Chargement…", "Loading…")}</div>`}
+          ${charge ? `<div class="mp-sec">${L("Groupes", "Groups")}</div>${["tous", ...(staff ? ["staff"] : [])].map(ligne).join("")}
+          ${recents.length ? `<div class="mp-sec">${L("Conversations récentes", "Recent conversations")}</div>${recents.map(ligne).join("")}` : ""}
+          ${st.filter((c) => !dernierDe(c)).length ? `<div class="mp-sec">Staff</div>${st.filter((c) => !dernierDe(c)).map(ligne).join("")}` : ""}
+          ${jo.filter((c) => !dernierDe(c)).length ? `<div class="mp-sec">${L("Joueuses", "Players")}</div>${jo.filter((c) => !dernierDe(c)).map(ligne).join("")}` : ""}` : ""}
+        </div>`;
+    }
+    function fil() {
+      const l = msgs.filter((m) => m.conv === conv); let j = "";
+      const corps = l.map((m) => { const dj = jour(m.at), sep = dj !== j ? `<div class="mp-j">${esc(dj)}</div>` : ""; j = dj; const moi = m.de === me.uid; return sep + `<div class="mp-m${moi ? " moi" : ""}">${!moi && !conv.startsWith("p:") ? `<em>${esc(m.de_n)}</em>` : ""}${esc(m.txt)}<small>${heure(m.at)}</small></div>`; }).join("");
+      const ancien = pan.querySelector("textarea"), brouillon = ancien && ancien.dataset.conv === conv ? ancien.value : "";
+      pan.innerHTML = `<div class="mp-h"><button type="button" data-back aria-label="${L("Retour", "Back")}">‹</button><strong>${esc(titre(conv))}<small>${esc(sousTitre(conv))}</small></strong><button type="button" data-x aria-label="${L("Fermer", "Close")}">✕</button></div>
+        <div class="mp-b" id="mp-fil">${corps || `<div class="mp-vide">${L("Pas encore de message. Écris le premier !", "No messages yet. Write the first one!")}</div>`}</div>
+        <form class="mp-f"><textarea rows="1" maxlength="2000" data-conv="${esc(conv)}" placeholder="${L("Écris ton message…", "Write your message…")}" aria-label="${L("Message", "Message")}"></textarea><button type="submit" aria-label="${L("Envoyer", "Send")}">➤</button></form>`;
+      const ta = pan.querySelector("textarea"), f = pan.querySelector("#mp-fil"); ta.value = brouillon; f.scrollTop = f.scrollHeight;
+      const taille = () => { ta.style.height = "auto"; ta.style.height = Math.min(120, ta.scrollHeight) + "px"; }; taille();
+      ta.oninput = taille;
+      ta.onkeydown = (e) => { if (e.key === "Enter" && !e.shiftKey && !("ontouchstart" in window)) { e.preventDefault(); pan.querySelector("form").requestSubmit(); } };
+      pan.querySelector("form").onsubmit = async (e) => {
+        e.preventDefault(); const t = ta.value.trim(), b = pan.querySelector(".mp-f button"); if (!t || b.disabled) return;
+        b.disabled = true;
+        try { const m = await R.msg.envoyer(conv, t); if (m && !msgs.some((x) => x.id === m.id)) msgs.push(m); ta.value = ""; marquer(); fil(); setTimeout(() => pan.querySelector("textarea")?.focus(), 30); }
+        catch { b.disabled = false; alert(L("Le message n'est pas parti. Vérifie ta connexion et réessaie.", "The message was not sent. Check your connection and try again.")); }
+      };
+      if (!("ontouchstart" in window)) ta.focus();
+    }
+    const marquer = () => { const d = dernierDe(conv); if (d && (!lu[conv] || d.at > lu[conv])) { lu[conv] = d.at; garder(); } badge(); };
+    const afficher = () => { if (!ouvert) return; if (conv) { marquer(); fil(); } else liste(); };
+
+    async function relever() {
+      try {
+        if (!gens.length) gens = await R.msg.annuaire();
+        const n = await R.msg.lire(dernier);
+        if (n.length) { for (const m of n) if (!msgs.some((x) => x.id === m.id)) msgs.push(m); msgs.sort((a, b) => a.at.localeCompare(b.at)); dernier = msgs[msgs.length - 1].at; }
+        charge = true; badge();
+        if (ouvert && (n.length || !vu)) afficher(); vu = true;
+      } catch {}
+      clearTimeout(minuteur); minuteur = setTimeout(relever, ouvert ? 5000 : document.hidden ? 120000 : 30000);
+    }
+    bulle.onclick = () => { ouvert = !ouvert; pan.hidden = !ouvert; if (ouvert) { conv = null; vu = false; afficher(); relever(); } };
+    pan.onclick = (e) => {
+      if (e.target.closest("[data-x]")) { ouvert = false; pan.hidden = true; conv = null; return; }
+      if (e.target.closest("[data-back]")) { conv = null; liste(); return; }
+      const c = e.target.closest("[data-conv]"); if (c) { conv = c.dataset.conv; marquer(); fil(); }
+    };
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && ouvert) { ouvert = false; pan.hidden = true; conv = null; } });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden) relever(); });
+    relever();
+  }
   async function start() {
     const m = moi()?.login ? moi() : moi(null), { data } = await sb.auth.getSession(), u = data.session && data.session.user;
     if (!u) return portail();
@@ -193,7 +312,7 @@
     if (!p) { await sb.auth.signOut({ scope: "local" }); return portail(L("Ce compte n'a pas encore d'accès au carnet.", "This account has no access yet.")); }
     if (p.adm) { const x = { uid: p.uid, n: p.n, login: u.email }; moi(x); if (ouvert() !== u.id) return portail(); }
     R.me = p; R.espace = esp; document.getElementById("login")?.remove(); live(); R.notif.rappeler().catch(() => {});
-    const a = document.createElement("script"); a.textContent = document.getElementById("app").textContent; document.body.appendChild(a);
+    const a = document.createElement("script"); a.textContent = document.getElementById("app").textContent; document.body.appendChild(a); try { messagerie(); } catch {}
   }
   start();
 })();
