@@ -203,7 +203,7 @@
     const privee = (uid) => "p:" + [me.uid, uid].sort().join(":");
     const autreDe = (c) => c.slice(2).split(":").find((x) => x !== me.uid);
     const qui = (uid) => gens.find((g) => g.uid === uid);
-    const GRP = { "g:sport": [L("Staff technique", "Technical staff"), L("Pôle sportif", "Sports staff"), "🏀"], "g:adm": [L("Staff administratif", "Administrative staff"), L("Pôle administratif", "Administration"), "🗂️"], "g:med": [L("Staff médical", "Medical staff"), L("Pôle médical", "Medical staff"), "🩺"], "g:medsport": [L("Staff médical + technique", "Medical + technical staff"), L("Pôles médical et sportif", "Medical and sports staff"), "🩺"], "g:sportadm": [L("Staff technique + administratif", "Technical + administrative staff"), L("Pôles sportif et administratif", "Sports staff and administration"), "🤝"] };
+    const GRP = { "g:sport": [L("Staff technique", "Technical staff"), L("Pôle sportif", "Sports staff"), "🏀"], "g:adm": [L("Staff administratif", "Administrative staff"), L("Pôle administratif", "Administration"), "🗂️"], "g:med": [L("Staff médical", "Medical staff"), L("Pôle médical", "Medical staff"), "🩺"], "g:medsport": [L("Staff médical + technique", "Medical + technical staff"), L("Pôles médical et sportif", "Medical and sports staff"), "🩺"], "g:sportadm": [L("Staff technique + administratif", "Technical + administrative staff"), L("Pôles sportif et administratif", "Sports staff and administration"), "🤝"], "g:sportjo": [L("Staff technique + joueuses", "Technical staff + players"), L("Pôle sportif et joueuses", "Sports staff and players"), "🏀"] };
     const titre = (c) => (GRP[c] ? GRP[c][0] : c === "tous" ? L("Tout le monde", "Everyone") : c === "staff" ? L("Staff", "Staff") : (qui(autreDe(c)) || {}).n || L("Conversation", "Conversation"));
     const sousTitre = (c) => (GRP[c] ? GRP[c][1] : c === "tous" ? L("Staff et joueuses", "Staff and players") : c === "staff" ? L("Visible par le staff seulement", "Visible to staff only") : (qui(autreDe(c)) || {}).role === "staff" ? "Staff" : L("Joueuse", "Player"));
     const nonLus = (c) => msgs.filter((m) => m.conv === c && m.de !== me.uid && (!lu[c] || m.at > lu[c])).length;
@@ -289,7 +289,7 @@
     async function relever() {
       try {
         if (!gens.length) gens = await R.msg.annuaire();
-        if (!grp) grp = staff ? await R.msg.groupes().catch(() => []) : [];
+        if (!grp) grp = await R.msg.groupes().catch(() => []);
         const n = await R.msg.lire(dernier);
         if (n.length) { for (const m of n) if (!msgs.some((x) => x.id === m.id)) msgs.push(m); msgs.sort((a, b) => a.at.localeCompare(b.at)); dernier = msgs[msgs.length - 1].at; }
         charge = true; badge();
