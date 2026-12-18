@@ -189,7 +189,7 @@
   R.msg = {
     annuaire: async () => { const { data, error } = await sb.rpc("msg_annuaire"); if (error) throw error; return data || []; },
     lire: async (depuis) => { const { data, error } = await sb.rpc("msg_lire", { p_depuis: depuis || null }); if (error) throw error; return data || []; },
-    envoyer: async (conv, txt) => { const { data, error } = await sb.rpc("msg_envoyer", { p_conv: conv, p_txt: txt }); if (error) throw error; return data; },
+    envoyer: async (conv, txt) => { const { data, error } = await sb.rpc("msg_envoyer", { p_conv: conv, p_txt: txt }); if (error) throw error; if (data && data.id) try { sb.functions.invoke("notif", { body: { action: "message", id: data.id } }).catch(() => {}); } catch {} return data; },
   };
   function messagerie() {
     if (document.getElementById("msg-bulle")) return;
