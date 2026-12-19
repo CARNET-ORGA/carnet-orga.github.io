@@ -94,7 +94,12 @@
   };
 
   // ---------- comptes ----------
-  R.profils = async () => { const { data, error } = await sb.from("profils").select("uid,role,adm,n,tm,login").order("n"); if (error) throw error; return data; };
+  R.profils = async () => { const { data, error } = await sb.from("profils").select("uid,role,adm,n,tm,login,no").order("n"); if (error) throw error; return data; };
+  // Accès aux parties du carnet : p_uid vide = tout le groupe et les prochains comptes
+  R.droits = async (uid, role, no) => check(await sb.rpc("droits_definir", { p_uid: uid, p_role: role, p_no: no }));
+  R.droitsDefauts = async () => { const { data, error } = await sb.rpc("droits_defauts"); if (error) throw error; return data || {}; };
+  // L'administrateur a changé mes accès : la page se recharge dès qu'aucune fenêtre n'est ouverte
+  const droitsSuivis = () => { const voir = async () => { if (document.hidden || document.getElementById("sheet")) return; const { data } = await sb.from("profils").select("no").eq("uid", R.me.uid).maybeSingle(); if (data && [...(data.no || [])].sort().join() !== [...(R.me.no || [])].sort().join() && !document.getElementById("sheet")) location.reload(); }; document.addEventListener("visibilitychange", () => voir().catch(() => {})); setInterval(() => voir().catch(() => {}), 90000); };
   R.acces = async (body) => { const { data, error } = await sb.functions.invoke("acces", { body }); if (error) { let m = ""; try { m = (await error.context.json()).error; } catch {} throw { msg: m || "l'opération a échoué, réessaie" }; } return data; };
   // Le code est vérifié par la fonction « entree », qui compte les essais et rend une connexion
   async function entree(body) {
@@ -314,12 +319,12 @@
     const m = moi()?.login ? moi() : moi(null), { data } = await sb.auth.getSession(), u = data.session && data.session.user;
     if (!u) return portail();
     if (m && m.uid === u.id && ouvert() !== u.id) return portail();
-    const { data: p, error } = await sb.from("profils").select("uid,role,adm,n,tm,login").eq("uid", u.id).maybeSingle();
+    const { data: p, error } = await sb.from("profils").select("uid,role,adm,n,tm,login,no").eq("uid", u.id).maybeSingle();
     if (error) return portail(L("Connexion impossible. Vérifie ton réseau.", "Unable to connect. Check your network."));
     if (!p) { await sb.auth.signOut({ scope: "local" }); return portail(L("Ce compte n'a pas encore d'accès au carnet.", "This account has no access yet.")); }
     if (p.adm) { const x = { uid: p.uid, n: p.n, login: u.email }; moi(x); if (ouvert() !== u.id) return portail(); }
     R.me = p; R.espace = esp; document.getElementById("login")?.remove(); live(); R.notif.rappeler().catch(() => {});
-    const a = document.createElement("script"); a.textContent = document.getElementById("app").textContent; document.body.appendChild(a); try { messagerie(); } catch {}
+    const a = document.createElement("script"); a.textContent = document.getElementById("app").textContent; document.body.appendChild(a); if (!p.adm) droitsSuivis(); if (p.adm || !(p.no || []).includes("msg")) try { messagerie(); } catch {}
   }
   start();
 })();
