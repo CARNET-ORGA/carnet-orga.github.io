@@ -6057,7 +6057,9 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
   const firstName = (p) => pName(p).trim().split(/\s+/)[0] || "";
   const hPdf = (t) => { const [h, m] = String(t).split(":"); return Number(h) + "H" + (m && m !== "00" ? m : ""); };
   const dm = (iso) => iso.slice(8, 10) + "/" + iso.slice(5, 7);
-  async function planningPDF(team, weeks, showPlayers) {
+  // moi = planning d'une joueuse (même mise en page) : { n, slots, bd } ; sinon planning de l'équipe
+  async function planningPDF(team, weeks, showPlayers, moi) {
+    const tripOf_ = (s) => (moi ? s.trajet : tripOf(s)), sTitle_ = (s) => (moi ? s.title : sTitle(s));
     const JsPDF = await loadJsPDF(), doc = new JsPDF({ unit: "mm", format: "a4" });
     const W = 210, M = 9, DAYW = 25, HB = 34, TOP = HB + 13, BOT = 284, PT = 0.3528;
     const { BLUE, NAVY, SOFT, LINE } = pdfCol() || { BLUE: [1, 71, 186], NAVY: [12, 31, 74], SOFT: [229, 236, 251], LINE: [196, 208, 235] }, REST = [246, 248, 253], DARK = [24, 27, 38], RED = [200, 30, 36], GREEN = [22, 120, 62], GREY = [96, 104, 122], WHITE = [255, 255, 255], GOLD = [255, 209, 112], AMBER = [224, 122, 0];
@@ -6065,12 +6067,12 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
     const roster = team.players || [], A = roster.filter((p) => !green.has(norm(pName(p)))), G = roster.filter((p) => green.has(norm(pName(p))));
     // Contenu d'un créneau : lignes [texte, taille, style, couleur]
     const lines = (x) => {
-      if (x.trip) { const t = tripOf(x.s); return [[hPdf(t.dep.time), 10, "bold", NAVY], ["Départ pour " + x.s.opp, 8.5, "bold", NAVY], [fmtMin(t.min) + " de route", 7.5, "normal", GREY]]; }
+      if (x.trip) { const t = tripOf_(x.s); return [[hPdf(t.dep.time), 10, "bold", NAVY], ["Départ pour " + x.s.opp, 8.5, "bold", NAVY], [fmtMin(t.min) + " de route", 7.5, "normal", GREY]]; }
       const s = x.s, ma = isMatch(s), mu = isMuscu(s), out = [], c = ma ? WHITE : DARK;
       out.push([s.time ? hPdf(s.time) + (s.end && !ma ? "-" + hPdf(s.end) : "") : "Horaire à préciser", ma ? 11 : 10, "bold", c]);
-      out.push([ma ? "Match VS " + (s.opp || "?") : sTitle(s), ma ? 11 : isMig(s) ? 9.5 : 8.5, ma || mu || isMig(s) ? "bold" : "normal", isMig(s) ? [194, 24, 91] : c]);
-      if (ma) { out.push([(s.home === false ? "Extérieur" : "Domicile") + (s.round ? " · " + s.round : ""), 8, "normal", c]); const t = tripOf(s); if (t && t.dep.date === s.date && s.date >= todayISO()) out.push(["Départ " + hPdf(t.dep.time), 8, "bold", c]); }
-      const own = /^(seance |entrainement )?individuel/.test(norm(sTitle(s)).trim());
+      out.push([ma ? "Match VS " + (s.opp || "?") : sTitle_(s), ma ? 11 : isMig(s) ? 9.5 : 8.5, ma || mu || isMig(s) ? "bold" : "normal", isMig(s) ? [194, 24, 91] : c]);
+      if (ma) { out.push([(s.home === false ? "Extérieur" : "Domicile") + (s.round ? " · " + s.round : ""), 8, "normal", c]); const t = tripOf_(s); if (t && t.dep.date === s.date && s.date >= todayISO()) out.push(["Départ " + hPdf(t.dep.time), 8, "bold", c]); }
+      const own = /^(seance |entrainement )?individuel/.test(norm(sTitle_(s)).trim());
       if (s.kind === "individuelle") { if (s.player) out.push([s.player, 8, "bold", BLUE]); }
       else if (isMig(s)) { const l = invOf(s).filter((n) => !Array.isArray(s.absents) || !isAbsent(s, n)).map((n) => firstName(n)).join(", "); if (l) out.push([l, 7.5, "normal", [140, 16, 66]]); }
       else if (showPlayers && !own) {
@@ -6079,6 +6081,7 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
         if (!ma && !isVideo(s) && here(G)) out.push([here(G), 7.5, "normal", mu ? [10, 84, 42] : GREEN]);
       }
       if (s.place) out.push([s.place, 8, "bold", ma ? WHITE : mu ? [160, 18, 24] : RED]);
+      if (moi && s.consignes) out.push([s.consignes, 7.5, "normal", DARK]);
       return out;
     };
     const fit = (ls, w, k) => {
@@ -6102,14 +6105,17 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
       try { doc.addImage(LOGO_LF2, "PNG", W - M - 15.2, 3, 15.2, 28, "lf2", "FAST"); } catch {}
       doc.setTextColor(...WHITE); doc.setFont("helvetica", "bolditalic"); doc.setFontSize(15); doc.text(pdfTxt(CLUB_NAME), W / 2 + 4, 15, { align: "center" });
       doc.setFontSize(20); doc.text(`Planning du ${dm(mon)} au ${dm(sun)}`, W / 2 + 4, 25, { align: "center" });
+      if (moi) { doc.setFontSize(11); doc.text(pdfTxt(moi.n), W / 2 + 4, 31, { align: "center" }); }
       const X0 = M + DAYW;
       // Jours
-      const all = state.sessions.filter((x) => x.teamId === team.id && x.kind !== "reunion");
+      const all = moi ? moi.slots : state.sessions.filter((x) => x.teamId === team.id && x.kind !== "reunion");
+      // Une semaine pas encore planifiée n'est pas une semaine de repos (planning d'une joueuse)
+      const vide = moi && !all.some((x) => x.kind !== "rdv" && !isMatch(x) && x.date >= mon && x.date <= sun);
       // Anniversaires (joueuses de l'équipe et staff) : écrits sous la date du jour
-      const bdAll = [...nameLabels(team).map((x, i) => [x.label, bdayOf((team.players || [])[i])]).filter((x) => x[1]), ...staffBdayList()];
+      const bdAll = moi ? moi.bd : [...nameLabels(team).map((x, i) => [x.label, bdayOf((team.players || [])[i])]).filter((x) => x[1]), ...staffBdayList()];
       const rows = Array.from({ length: 7 }, (_, i) => {
         const d = addDays(mon, i), parts = [[], [], []], put = (x, t) => parts[!t || t < "12:00" ? 0 : t < "18:00" ? 1 : 2].push({ ...x, t: t || "" });
-        all.forEach((x) => { if (x.date === d) put({ s: x }, x.time); else if (isMatch(x) && x.date >= todayISO()) { const t = tripOf(x); if (t && t.dep.date === d) put({ s: x, trip: true }, t.dep.time); } });
+        all.forEach((x) => { if (x.date === d) put({ s: x }, x.time); else if (isMatch(x) && x.date >= todayISO()) { const t = tripOf_(x); if (t && t.dep.date === d) put({ s: x, trip: true }, t.dep.time); } });
         parts.forEach((l) => l.sort((a, b) => a.t.localeCompare(b.t)));
         return { d, parts, rest: parts.every((l) => !l.length), bd: bdAll.filter((x) => x[1] === d.slice(5)).map((x) => x[0]) };
       });
@@ -6140,7 +6146,7 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
       const pw = partsW(q, ech), spare = Math.max(0, FULL - sum(pw)) / 3, PW = pw.map((w) => w + spare), PX = [X0, X0 + PW[0], X0 + PW[0] + PW[1], X0 + FULL];
       ["Matin", "Après-Midi", "Soir"].forEach((t, i) => { doc.setFillColor(...NAVY); doc.roundedRect(PX[i] + GAP / 2, HB + 5, PW[i] - GAP, 7, 1.2, 1.2, "F"); doc.setTextColor(...WHITE); doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text(t, PX[i] + PW[i] / 2, HB + 9.8, { align: "center" }); });
       let y = TOP;
-      const restBox = (x, yy, w, h) => { doc.setFillColor(...REST); doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.roundedRect(x + GAP / 2, yy + GAP / 2, w - GAP, h - GAP, 1.2, 1.2, "FD"); doc.setTextColor(...BLUE); doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text("REPOS", x + w / 2, yy + h / 2 + 1.3, { align: "center" }); };
+      const restBox = (x, yy, w, h, jour) => { doc.setFillColor(...REST); doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.roundedRect(x + GAP / 2, yy + GAP / 2, w - GAP, h - GAP, 1.2, 1.2, "FD"); doc.setTextColor(...BLUE); doc.setFont("helvetica", "bold"); doc.setFontSize(10); doc.text(!vide ? "REPOS" : !jour ? "" : jour < todayISO() ? "Rien de noté" : "Planning à venir", x + w / 2, yy + h / 2 + 1.3, { align: "center" }); };
       rows.forEach((row, i) => {
         const h = hs[i], dd = new Date(row.d + "T12:00:00"), off = row.rest;
         doc.setFillColor(...(off ? SOFT : BLUE)); doc.roundedRect(M, y + GAP / 2, DAYW - GAP, h - GAP, 1.2, 1.2, "F");
@@ -6150,7 +6156,7 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
         doc.setFont("helvetica", "normal"); doc.setFontSize(9); doc.text(dm(row.d), cx, y0 + 3.6, { align: "center" });
         if (bl.length) { doc.setFont("helvetica", "bold"); doc.setFontSize(8); doc.setTextColor(...(off ? BLUE : [255, 214, 102])); bl.forEach((t, j) => doc.text(t, cx, y0 + 8 + j * 3.4, { align: "center" })); }
         for (let c = 0; c < 3;) {
-          if (!row.parts[c].length) { let e = c; while (e < 3 && !row.parts[e].length) e++; restBox(PX[c], y, PX[e] - PX[c], h); c = e; continue; }
+          if (!row.parts[c].length) { let e = c; while (e < 3 && !row.parts[e].length) e++; restBox(PX[c], y, PX[e] - PX[c], h, off && row.d); c = e; continue; }
           let bx = PX[c];
           doc.setFillColor(...REST); doc.setDrawColor(...LINE); doc.setLineWidth(0.2); doc.roundedRect(bx + GAP / 2, y + GAP / 2, PW[c] - GAP, h - GAP, 1.2, 1.2, "FD");
           row.parts[c].forEach((x) => {
@@ -7793,49 +7799,17 @@ const b = e.target.querySelector("[type=submit]"); b.disabled = true;
       finally { if (b.isConnected) { b.disabled = false; b.textContent = label; } }
     };
   }
+  // Même PDF que celui du staff (planningPDF), rempli avec les seuls créneaux de la joueuse
   async function playerPDF(start, end) {
-    const JsPDF = await loadJsPDF(), doc = new JsPDF({ unit: "mm", format: "a4" });
-    const W = 210, M = 14, CW = W - 2 * M, BOT = 282, DARK = [24, 27, 38], GREY = [96, 104, 122], PINK = [194, 24, 91];
-    const { BLUE, NAVY, SOFT, LINE } = pdfCol() || { BLUE: [1, 71, 186], NAVY: [12, 31, 74], SOFT: [226, 233, 250], LINE: [205, 214, 236] };
-    const data = state.share.find((x) => x.id === "main") || { teams: [] }, team = state.me && data.teams.find((t) => t.id === state.me.tm), bd = (team && team.bd) || [];
-    const mine = (state.mine || []).filter((x) => x.st !== "del" && x.st !== "delask");
-    let y = M;
-    const need = (h) => { if (y + h > BOT) { doc.addPage(); doc.setFillColor(...BLUE); doc.rect(0, 0, W, 5, "F"); y = M; } };
-    const txt = (t, x, yy, size, style, color, opt) => { doc.setFont("helvetica", style || "normal"); doc.setFontSize(size); doc.setTextColor(...(color || DARK)); doc.text(pdfTxt(t), x, yy, opt); };
-    const HB = 34; doc.setFillColor(...BLUE); doc.rect(0, 0, W, HB, "F"); doc.setFillColor(...NAVY); doc.rect(0, HB, W, 1.6, "F");
-    try { doc.addImage(pdfLogo || LOGO_RMBB, "PNG", M - 2, 4, 26, 26, "rmbb", "FAST"); } catch {}
-    txt(pdfTxt(CLUB_NAME).toUpperCase(), M + 28, 11, 8.5, "bold", [255, 255, 255]);
-    txt("Planning de " + (state.me ? state.me.n : ""), M + 28, 20, 18, "bold", [255, 255, 255]);
-    const ld = (d) => new Date(d + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-    txt(start === end ? ld(start).replace(/^./, (c) => c.toUpperCase()) : `Du ${ld(start)} au ${ld(end)}`, M + 28, 27, 9.5, "normal", [255, 255, 255]);
-    y = HB + 8;
-    for (let day = start; day <= end; day = addDays(day, 1)) {
-      const items = mine.filter((x) => x.d === day).sort((a, b) => (a.t || "99").localeCompare(b.t || "99")), trips = mine.filter((x) => x.trip && x.trip.d === day), b = bd.filter(([, d]) => d === day.slice(5)).map(([n]) => n);
-      if (day === start || day === mondayOf(day)) { if (day !== start) need(BOT); need(12); txt(`Semaine du ${ld(mondayOf(day))}`, M, y + 5, 12, "bold", BLUE); y += 9; }
-      const lines = [];
-      for (const x of trips) lines.push([x.trip.t, "Départ pour " + x.opp, `${fmtMin(x.trip.min)} de route`, NAVY, ""]);
-      for (const x of items) lines.push([x.t ? x.t + (x.e && x.k !== "match" ? "-" + x.e : "") : "", x.k === "rdv" && x.l !== RDV_T[x.ty][0] ? RDV_T[x.ty][0] + " : " + x.l : x.l, [x.p, x.r].filter(Boolean).join(" · "), x.k === "mig" || x.l === "MIG" ? PINK : x.k === "match" ? NAVY : DARK, x.no || ""]);
-      doc.setFont("helvetica", "normal"); doc.setFontSize(9);
-      const rows = lines.map((l) => ({ l, notes: l[4] ? doc.splitTextToSize(pdfTxt("Consignes : " + l[4]), CW - 64) : [] }));
-      const h = Math.max(10, 4 + rows.reduce((a, r) => a + 5.2 + r.notes.length * 3.9, 0) + (b.length ? 4.6 : 0) + (rows.length ? 0 : 4));
-      need(h + 2);
-      doc.setFillColor(...(rows.length ? SOFT : [246, 248, 253])); doc.roundedRect(M, y, CW, h, 1.6, 1.6, "F");
-      txt(new Date(day + "T12:00:00").toLocaleDateString("fr-FR", { weekday: "long" }).replace(/^./, (c) => c.toUpperCase()), M + 3, y + 5.5, 10, "bold", NAVY);
-      txt(new Date(day + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long" }), M + 3, y + 9.6, 8.5, "normal", GREY);
-      let yy = y + 5.5;
-      if (b.length) { txt((b.length > 1 ? "Anniversaires : " : "Anniversaire : ") + b.join(", "), M + 40, yy, 8.5, "bold", PINK); yy += 4.6; }
-      const wk = mondayOf(day), planned = mine.some((x) => x.k !== "rdv" && x.k !== "match" && x.d >= wk && x.d <= addDays(wk, 6));
-      if (!rows.length) txt(planned ? "Repos" : day < todayISO() ? "Rien de noté" : "Planning à venir", M + 40, yy, 9.5, planned ? "bold" : "normal", planned ? BLUE : GREY);
-      for (const r of rows) {
-        txt(r.l[0], M + 40, yy, 9.5, "bold", r.l[3]); txt(r.l[1], M + 64, yy, 9.5, "bold", r.l[3]);
-        if (r.l[2]) txt(r.l[2], W - M - 3, yy, 8.5, "normal", GREY, { align: "right" });
-        yy += 5.2; r.notes.forEach((n) => { txt(n, M + 64, yy - 1, 9, "normal", DARK); yy += 3.9; });
-      }
-      y += h + 2;
-    }
-    const pages = doc.getNumberOfPages();
-    for (let p = 1; p <= pages; p++) { doc.setPage(p); doc.setFont("helvetica", "normal"); doc.setFontSize(8); doc.setTextColor(...GREY); doc.setDrawColor(...BLUE); doc.setLineWidth(0.6); doc.line(M, 287.5, W - M, 287.5); doc.setLineWidth(0.2); doc.text(pdfTxt(CLUB_NAME), M, 292); const r = pdfTxt(`Mis à jour le ${dm(todayISO())} · page ${p}/${pages}`); doc.text(r, W - M - doc.getTextWidth(r), 292); }
-    const blob = doc.output("blob"), filename = "mon-planning-" + start + ".pdf";
+    const data = state.share.find((x) => x.id === "main") || { teams: [] }, team = state.me && data.teams.find((t) => t.id === state.me.tm);
+    const KIND = { match: "match", muscu: "muscu", mig: "mig", equipe: "equipe", video: "video", ind: "individuelle", rdv: "rdv" }, weeks = [];
+    for (let d = start; d <= end; d = addDays(d, 7)) weeks.push(d);
+    const slots = (state.mine || []).filter((x) => x.st !== "del" && x.st !== "delask").map((x) => ({
+      id: x.id, date: x.d, time: x.t || "", end: x.e || "", place: x.p || "", kind: KIND[x.k] || "", exercises: [],
+      title: x.k === "rdv" && x.l !== RDV_T[x.ty][0] ? RDV_T[x.ty][0] + " : " + x.l : x.l, opp: x.opp || "", home: x.home, round: x.r || "",
+      consignes: x.no ? "Consignes : " + (x.no.length > 220 ? x.no.slice(0, 200).trim() + "... (suite dans l'application)" : x.no) : "",
+      trajet: x.trip ? { min: x.trip.min, dep: { date: x.trip.d, time: x.trip.t } } : null }));
+    const blob = await planningPDF({ name: (team && team.name) || "", players: [] }, weeks, false, { n: state.me ? state.me.n : "", slots, bd: (team && team.bd) || [] }), filename = "mon-planning-" + start + ".pdf";
     let dl = null; try { dl = await (window.claude?.use ? window.claude.use("downloads") : null); } catch {}
     if (dl) { try { await dl.save({ filename, data: blob }); toast("PDF téléchargé"); } catch (err) { if (err?.code !== "declined") toast("Le téléchargement n'a pas fonctionné"); } return; }
     const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); toast("PDF téléchargé");
