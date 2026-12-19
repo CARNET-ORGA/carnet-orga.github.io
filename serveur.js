@@ -69,6 +69,9 @@
   R.retirer = async (id) => { check(await sb.rpc("retirer", { p_fichier: id })); try { await assets.delete(id); } catch {} refresh("codes/docs/items", 0); };
   R.coordonnees = async (t, m) => { check(await sb.rpc("mes_coordonnees", { p_tel: t, p_mail: m })); refresh("codes/tel/items", 0); };
 
+  // Places pour un match (joueuses et staff) : le serveur enregistre la demande au nom de la personne connectée
+  R.places = async (m, fam, pub) => { check(await sb.rpc("demander_places", { p_match: m, p_famille: fam, p_public: pub })); refresh("places", 0); };
+
   // ---------- notifications ----------
   const notif = async (body) => { const { data, error } = await sb.functions.invoke("notif", { body }); if (error) { let m = ""; try { m = (await error.context.json()).error; } catch {} throw { msg: m }; } return data; };
   const iOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
