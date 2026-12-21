@@ -71,6 +71,7 @@
 
   // Places pour un match (joueuses et staff) : le serveur enregistre la demande au nom de la personne connectée
   R.prevenir = async (slot, ty, min, mo) => { check(await sb.rpc("prevenir_absence", { p_slot: slot, p_type: ty, p_min: min || 0, p_motif: mo || "" })); refresh("absp", 0); };
+  R.periode = async (du, au, mo, suppr) => { check(await sb.rpc("prevenir_periode", { p_du: du, p_au: au, p_motif: mo, p_suppr: suppr })); refresh("absp", 0); };
   R.places = async (m, fam, pub) => { check(await sb.rpc("demander_places", { p_match: m, p_famille: fam, p_public: pub })); refresh("places", 0); };
 
   // ---------- notifications ----------
