@@ -5516,10 +5516,11 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
   }
   // Séances à venir (ou en cours) avec un horaire : les créneaux eux-mêmes
   const upcoming = () => { const now = new Date(), m = now.getHours() * 60 + now.getMinutes(), t = todayISO(); return state.sessions.filter((s) => s.date >= t && s.time).map((s) => { const a = toMin(s.time); return { s, a, b: Math.max(a + 5, Math.min(1439, s.end ? toMin(s.end) : a + (isVideo(s) ? 30 : trainMin(s) || 90))) }; }).filter((x) => x.s.date > t || x.b > m).sort((x, y) => x.s.date.localeCompare(y.s.date) || x.a - y.a); };
-  // Jours de repos à venir : jour sans aucun créneau, dans une semaine déjà planifiée (au moins un évènement hors match)
+  // Jours de repos à venir : jour sans aucun créneau, jusqu'à la dernière semaine planifiée (au moins un évènement hors match)
   const reposDays = (items, trips) => {
-    const t = todayISO(), busy = new Set([...items.map((x) => x.d), ...trips]), wk = new Set(items.filter((x) => !x.m).map((x) => mondayOf(x.d))), out = [];
-    for (const w of [...wk].sort()) for (let i = 0; i < 7; i++) { const d = addDays(w, i); if (d >= t && !busy.has(d)) out.push(d); }
+    // Une semaine vide compte aussi (vacances) si une semaine planifiée vient après elle
+    const t = todayISO(), busy = new Set([...items.map((x) => x.d), ...trips]), last = items.filter((x) => !x.m).map((x) => mondayOf(x.d)).sort().pop(), out = [];
+    if (last) for (let w = mondayOf(t); w <= last; w = addDays(w, 7)) for (let i = 0; i < 7; i++) { const d = addDays(w, i); if (d >= t && !busy.has(d)) out.push(d); }
     return out;
   };
   // Évènement sur la journée entière : la fin est le lendemain, sans bloquer l'agenda
@@ -6133,7 +6134,7 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
       // Jours
       const all = moi ? moi.slots : state.sessions.filter((x) => x.teamId === team.id && x.kind !== "reunion");
       // Une semaine pas encore planifiée n'est pas une semaine de repos (planning d'une joueuse)
-      const vide = moi && !all.some((x) => x.kind !== "rdv" && !isMatch(x) && x.date >= mon && x.date <= sun);
+      const vide = moi && !all.some((x) => x.kind !== "rdv" && !isMatch(x) && x.date >= mon);
       // Anniversaires (joueuses de l'équipe et staff) : écrits sous la date du jour
       const bdAll = moi ? moi.bd : [...nameLabels(team).map((x, i) => [x.label, bdayOf((team.players || [])[i])]).filter((x) => x[1]), ...staffBdayList()];
       const rows = Array.from({ length: 7 }, (_, i) => {
@@ -8222,7 +8223,7 @@ const b = e.target.querySelector("[type=submit]"); b.disabled = true;
         <button class="icon-btn" data-week="1" aria-label="Semaine suivante">▶</button></div>
       ${isCur ? "" : `<div class="wk-sum"><button class="btn ghost" data-week="0" style="padding:6px 12px;width:auto">Revenir à cette semaine</button></div>`}<div class="wk-grid">`;
     // Semaine sans aucun entraînement saisi : elle n'est pas encore planifiée, ce n'est pas du repos
-    const planned = mine.some((x) => x.k !== "match" && x.k !== "rdv" && x.d >= start && x.d <= end), tap = (x) => x.k === "match";
+    const planned = mine.some((x) => x.k !== "match" && x.k !== "rdv" && x.d >= start), tap = (x) => x.k === "match";
     for (let i = 0; i < 7; i++) {
       const day = addDays(start, i), dd = new Date(day + "T12:00:00"), items = mine.filter((x) => x.d === day && x.k !== "rdv"), med = mine.filter((x) => x.d === day && x.k === "rdv"), trips = mine.filter((x) => x.trip && x.trip.d === day && x.d !== day);
       h += `<div class="wk-day ${day === today ? "today" : day < today ? "past" : ""}${items.length || trips.length || !planned ? "" : " rest"}"><div class="wk-head"><span><b>${esc(dl(dd, { weekday: "long" }))}</b> <small>${esc(dl(dd, { day: "numeric", month: "long" }))}${day === today ? " · aujourd'hui" : ""}</small>${bdayLine(team.bd || [], day)}</span></div>
