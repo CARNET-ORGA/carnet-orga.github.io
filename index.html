@@ -4944,7 +4944,7 @@ GUIDES.tactique = {
           <button class="wk-add" data-newday="${day}" aria-label="Ajouter un évènement le ${esc(dd.toLocaleDateString(LOC(), { weekday: "long", day: "numeric", month: "long" }))}">+ Ajouter</button></div>
         ${myTasks(day).map(taskLine).join("")}${trips.map((x) => `<button class="wk-s" data-session="${esc(x.id)}"><span class="t">🚌 Départ pour ${esc(x.opp)}</span><span class="m"><span class="tm">${esc(tripOf(x).dep.time)}</span>${fmtMin(tripOf(x).min)} de route</span></button>`).join("")}${items.length ? items.map((x) => {
           if (isMatch(x)) return `<button class="wk-s match" data-session="${esc(x.id)}"><span class="t">🏆 ${esc(sTitle(x))}</span>${matchPill(x)}
-            <span class="m">${x.time ? `<span class="tm">${esc(x.time)}${x.end ? "–" + esc(x.end) : ""}</span>` : ""}${esc(teamName(x.teamId))}${x.round ? " · " + esc(x.round) : ""}${x.place ? " · " + esc(x.place) : ""}${tripText(x) ? `<br>${esc(tripText(x))}` : ""}</span></button>`;
+            <span class="m">${x.time ? `<span class="tm">${esc(x.time)}${x.end ? "–" + esc(x.end) : ""}</span>` : ""}${esc(teamName(x.teamId))}${x.round ? " · " + esc(x.round) : ""}${x.place ? " · " + esc(x.place) : ""}${tripText(x) ? `<br>${esc(tripText(x))}` : ""}</span>${x.home !== false && JOBS.some(([k]) => (x[k] || []).length) ? `<span class="m" style="grid-column:1/-1">${JOBS.filter(([k]) => (x[k] || []).length).map(([k, l]) => `<span class="job">${l} : ${x[k].map((n) => esc(firstName(n))).join(", ")} · ${esc(jobT(x))}</span>`).join("")}</span>` : ""}</button>`;
           if (isMuscu(x) || isVideo(x) || isMig(x)) return `<button class="wk-s${isMig(x) ? " mig" : ""}" data-session="${esc(x.id)}"${isMig(x) ? ` style="background:rgba(194,24,91,.10);border-left:4px solid #c2185b"` : ""}><span class="t"${isMig(x) ? ' style="color:#c2185b"' : ""}>${isMig(x) ? "🎯 " : isVideo(x) ? shootIc(x) : "🏋️ "}${esc(sTitle(x))}</span>${isMig(x) ? MIG_PILL : isVideo(x) ? `<span class="pill video">${evName(x)}</span>` : `<span class="pill muscu">Musculation</span>`}
             <span class="m">${x.time ? `<span class="tm">${esc(x.time)}${x.end ? "–" + esc(x.end) : ""}</span>` : ""}${esc(teamName(x.teamId))}${x.place ? " · " + esc(x.place) : ""}${totalMin(x) ? " · " + fmtMin(totalMin(x)) : ""}${invLine(x) ? `<br>👥 ${esc(invLine(x))}` : ""}</span></button>`;
           const pill = isDone(x) ? `<span class="pill ${esc(x.effective || "none")}">${esc(EFF_LABELS[x.effective] || "Faite")}${ratingOf(x) ? " · " + ratingOf(x) + "/10" : ""}</span>` : isPast(x) ? `<span class="pill bilan">Bilan à faire</span>` : `<span class="pill prevue">Prévue</span>`;
@@ -6115,7 +6115,9 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
       const s = x.s, ma = isMatch(s), mu = isMuscu(s), out = [], c = ma ? WHITE : DARK;
       out.push([s.time ? hPdf(s.time) + (s.end && !ma ? "-" + hPdf(s.end) : "") : "Horaire à préciser", ma ? 11 : 10, "bold", c]);
       out.push([ma ? "Match VS " + (s.opp || "?") : sTitle_(s), ma ? 11 : isMig(s) ? 9.5 : 8.5, ma || mu || isMig(s) ? "bold" : "normal", isMig(s) ? [194, 24, 91] : c]);
-      if (ma) { out.push([(s.home === false ? "Extérieur" : "Domicile") + (s.round ? " · " + s.round : ""), 8, "normal", c]); const t = tripOf_(s); if (t && t.dep.date === s.date && s.date >= todayISO()) out.push(["Départ " + hPdf(t.dep.time), 8, "bold", c]); }
+      if (ma) { out.push([(s.home === false ? "Extérieur" : "Domicile") + (s.round ? " · " + s.round : ""), 8, "normal", c]); const t = tripOf_(s); if (t && t.dep.date === s.date && s.date >= todayISO()) out.push(["Départ " + hPdf(t.dep.time), 8, "bold", c]);
+        // Interview VIP et dédicaces (matchs à domicile)
+        if (s.home !== false) for (const [k, l] of [["vip", "Interview VIP"], ["ded", "Dédicaces"]]) { const v = Array.isArray(s[k]) ? s[k] : []; if (v.length) out.push([l + " : " + v.map((n) => String(n).trim().split(/\s+/)[0]).join(", "), 7.5, "bold", c]); } }
       const own = /^(seance |entrainement )?individuel/.test(norm(sTitle_(s)).trim());
       if (s.kind === "individuelle") { if (s.player) out.push([s.player, 8, "bold", BLUE]); }
       else if (isMig(s)) { const l = invOf(s).filter((n) => !Array.isArray(s.absents) || !isAbsent(s, n)).map((n) => firstName(n)).join(", "); if (l) out.push([l, 7.5, "normal", [140, 16, 66]]); }
@@ -8388,6 +8390,7 @@ const b = e.target.querySelector("[type=submit]"); b.disabled = true;
       id: x.id, date: x.d, time: x.t || "", end: x.e || "", place: x.p || "", kind: KIND[x.k] || "", exercises: [],
       title: x.k === "rdv" && x.l !== RDV_T[x.ty][0] ? RDV_T[x.ty][0] + " : " + x.l : x.l, opp: x.opp || "", home: x.home, round: x.r || "",
       consignes: x.no ? "Consignes : " + (x.no.length > 220 ? x.no.slice(0, 200).trim() + "... (suite dans l'application)" : x.no) : "",
+      vip: x.vip || [], ded: x.ded || [],
       trajet: x.trip ? { min: x.trip.min, dep: { date: x.trip.d, time: x.trip.t } } : null }));
     const blob = await planningPDF({ name: (team && team.name) || "", players: [] }, weeks, false, { n: state.me ? state.me.n : "", slots, bd: (team && team.bd) || [] }), filename = "mon-planning-" + start + ".pdf";
     let dl = null; try { dl = await (window.claude?.use ? window.claude.use("downloads") : null); } catch {}
