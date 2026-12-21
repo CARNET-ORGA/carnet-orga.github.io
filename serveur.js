@@ -72,6 +72,7 @@
   // Places pour un match (joueuses et staff) : le serveur enregistre la demande au nom de la personne connectée
   R.prevenir = async (slot, ty, min, mo) => { check(await sb.rpc("prevenir_absence", { p_slot: slot, p_type: ty, p_min: min || 0, p_motif: mo || "" })); refresh("absp", 0); };
   R.periode = async (du, au, mo, suppr) => { check(await sb.rpc("prevenir_periode", { p_du: du, p_au: au, p_motif: mo, p_suppr: suppr })); refresh("absp", 0); };
+  R.infoLue = async (id) => { check(await sb.rpc("info_lue", { p_id: id })); refresh("infos", 0); };
   R.places = async (m, fam, pub) => { check(await sb.rpc("demander_places", { p_match: m, p_famille: fam, p_public: pub })); refresh("places", 0); };
 
   // ---------- notifications ----------
@@ -92,7 +93,7 @@
     },
     async couper() { const x = pret() && (await abo()); if (!x) return; try { await notif({ action: "desabonner", endpoint: x.endpoint }); } finally { await x.unsubscribe(); } },
     async rappeler() { if (pret() && Notification.permission === "granted") { const x = await abo(); if (x) await inscrire(x); } },
-    essai: () => notif({ action: "essai" }), tache: (id) => notif({ action: "tache", id }), actives: (tm) => notif({ action: "etat", tm }).then((d) => d.actives), envoyer: (o) => notif({ action: "envoyer", ...o }).then((d) => d.recues),
+    essai: () => notif({ action: "essai" }), tache: (id) => notif({ action: "tache", id }), info: (id) => notif({ action: "info", id }).then((d) => d.recues || 0), actives: (tm) => notif({ action: "etat", tm }).then((d) => d.actives), envoyer: (o) => notif({ action: "envoyer", ...o }).then((d) => d.recues),
   };
 
   // ---------- comptes ----------
