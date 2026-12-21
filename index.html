@@ -4914,7 +4914,7 @@ GUIDES.tactique = {
       : `${d1.toLocaleDateString(LOC(), { day: "numeric", month: "short" })} – ${d7.toLocaleDateString(LOC(), { day: "numeric", month: "short" })}`;
     const charge = list.filter((x) => !isVideo(x) && !isMig(x)).reduce((t, x) => t + (trainMin(x) || (isMatch(x) ? MATCH_MIN : 0)), 0), nMa = list.filter(isMatch).length, nVi = list.filter((x) => x.kind === "video").length, nEq = list.filter((x) => x.kind === "equipe").length, nRe = list.filter((x) => x.kind === "reunion").length, nMu = list.filter(isMuscu).length, nMg = list.filter(isMig).length, nTr = list.length - nMu - nMa - nVi - nEq - nRe - nMg;
     const isCur = start === mondayOf(today);
-    let html = teamChips() + chgBanner() + rdvBanner() + infoBanner() + abspBanner() + bilanCard() + dspLine() + `<div class="wk-nav">
+    let html = teamChips() + chgBanner() + rdvBanner() + infoBanner() + abspBanner() + dspLine() + `<div class="wk-nav">
         <button class="icon-btn" data-week="-1" aria-label="Semaine précédente">◀</button>
         <div class="lbl2">${isCur ? "Cette semaine" : "Semaine"}<div style="font-family:var(--f-body);text-transform:none;letter-spacing:0;font-size:.9rem;font-weight:600;color:var(--muted)">${esc(range)} ${d7.getFullYear()}</div></div>
         <button class="icon-btn" data-week="1" aria-label="Semaine suivante">▶</button>
