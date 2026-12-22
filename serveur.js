@@ -58,7 +58,7 @@
     const path = dir + uuid() + "." + ext; check(await sb.storage.from(bucket).upload(path, blob, { contentType: blob.type, cacheControl: "31536000" })); return bucket + "/" + path;
   }
   const assets = {
-    async upload(blob, o = {}) { const b = o.type && !blob.type ? new Blob([blob], { type: o.type }) : blob; return { id: await put(o.box === "documents" ? "documents" : "medias", o.box === "documents" ? "staff/" : "", b), sizeBytes: b.size, contentType: b.type }; },
+    async upload(blob, o = {}) { const b = o.type && !blob.type ? new Blob([blob], { type: o.type }) : blob; return { id: await put(o.box === "documents" || o.box === "medical" ? "documents" : "medias", o.box === "documents" ? "staff/" : o.box === "medical" ? "medical/" : "", b), sizeBytes: b.size, contentType: b.type }; },
     async delete(id) { const [b, p] = cut(id); if (b === "medias" || b === "documents") check(await sb.storage.from(b).remove([p])); },
   };
   window.claude = { use: async (n) => (n === "db" ? db : n === "assets" && R.me && R.me.role === "staff" ? assets : null) };
