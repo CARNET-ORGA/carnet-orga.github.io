@@ -635,7 +635,7 @@ html.fige { overflow: hidden; }
 .pn-d { font-size: .82rem; font-weight: 600; opacity: .9; } .pl-next .pn-r b { font-size: .98rem; } .pn-r small { display: inline; opacity: .8; }
 .abs-tag { grid-column: 1 / -1; color: #9a5b00; font-weight: 600; } button.wk-s[data-abslot] { cursor: pointer; text-align: left; font: inherit; color: inherit; width: 100%; }
 .job.me { background: #ffd166; } .job:not(.me) { background: var(--line); color: var(--fg); font-weight: 600; }
-.job-s { background: #fff6dd !important; border-left: 4px solid #e2a516 !important; } .job-s.me { background: #ffe8a3 !important; } .job-p { background: #e2a516; color: #fff; }
+.job-s { padding: 8px 10px; border-radius: 8px; background: #fff6dd !important; border-left: 4px solid #e2a516 !important; } .job-s.me { background: #ffe8a3 !important; } .job-p { background: #e2a516; color: #fff; } .job-l { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 8px; }
 .job { display: inline-block; margin: 2px 6px 0 0; padding: 2px 8px; border-radius: 999px; background: #ffd166; color: #1a1200; font-weight: 700; font-size: .8rem; }
 .prev-c { display: block; padding: 12px 14px; margin-bottom: 10px; border: 1px solid var(--line); background: var(--surface); border-radius: 14px; } .prev-c .actions .btn { width: 100%; } .prev-h { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; } .prev-h span { color: var(--muted); }
 .prev-n { display: flex; flex-wrap: wrap; gap: 12px; margin: 6px 0; font-weight: 600; } .prev-r { font-size: .92rem; padding: 3px 0; } .prev-r small { color: var(--muted); }
@@ -6123,7 +6123,7 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
     const roster = team.players || [], A = roster.filter((p) => !green.has(norm(pName(p)))), G = roster.filter((p) => green.has(norm(pName(p))));
     // Contenu d'un créneau : lignes [texte, taille, style, couleur]
     const lines = (x) => {
-      if (x.job) { const v = (x.s[x.job] || []).map((n) => String(n).trim().split(/\s+/)[0]).join(", "); return [[hPdf(x.s.end || matchEnd(x.s.time)), 10, "bold", DARK], [x.job === "vip" ? "Interview VIP" : "Dédicaces", 9, "bold", [150, 90, 0]], [v, 8, "normal", DARK]]; }
+      if (x.job) return [[hPdf(x.s.end || matchEnd(x.s.time)), 10, "bold", DARK], ...[["vip", "Interview VIP"], ["ded", "Dédicaces"]].filter(([k]) => (x.s[k] || []).length).flatMap(([k, l]) => [[l, 9, "bold", [150, 90, 0]], [x.s[k].map((n) => String(n).trim().split(/\s+/)[0]).join(", "), 8, "normal", DARK]])];
       if (x.trip) { const t = tripOf_(x.s); return [[hPdf(t.dep.time), 10, "bold", NAVY], ["Départ pour " + x.s.opp, 8.5, "bold", NAVY], [fmtMin(t.min) + " de route", 7.5, "normal", GREY]]; }
       const s = x.s, ma = isMatch(s), mu = isMuscu(s), out = [], c = ma ? WHITE : DARK;
       out.push([s.time ? hPdf(s.time) + (s.end && !ma ? "-" + hPdf(s.end) : "") : "Horaire à préciser", ma ? 11 : 10, "bold", c]);
@@ -6151,7 +6151,7 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
       return { L, h };
     };
     // Durée d'un créneau en heures (un départ compte comme 1 h ; un match a une largeur fixe, sa durée n'est pas montrée)
-    const hours = (x) => { if (x.job) return 0.75; if (x.trip) return 1; if (isMatch(x.s)) return 1.5; const a = x.s.time ? toMin(x.s.time) : 0, b = x.s.end ? toMin(x.s.end) : 0; return Math.max(0.25, (b > a ? b - a : isVideo(x.s) ? 30 : trainMin(x.s) || 90) / 60); };
+    const hours = (x) => { if (x.job) return 1; if (x.trip) return 1; if (isMatch(x.s)) return 1.5; const a = x.s.time ? toMin(x.s.time) : 0, b = x.s.end ? toMin(x.s.end) : 0; return Math.max(0.25, (b > a ? b - a : isVideo(x.s) ? 30 : trainMin(x.s) || 90) / 60); };
     const GAP = 1;
     weeks.forEach((mon, wi) => {
       if (wi) doc.addPage();
@@ -6172,7 +6172,7 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
       const bdAll = moi ? moi.bd : [...nameLabels(team).map((x, i) => [x.label, bdayOf((team.players || [])[i])]).filter((x) => x[1]), ...staffBdayList()];
       const rows = Array.from({ length: 7 }, (_, i) => {
         const d = addDays(mon, i), parts = [[], [], []], put = (x, t) => parts[!t || t < "12:00" ? 0 : t < "18:00" ? 1 : 2].push({ ...x, t: t || "" });
-        all.forEach((x) => { if (x.date === d && isMatch(x) && x.home !== false) for (const k of ["vip", "ded"]) if ((x[k] || []).length) put({ s: x, job: k }, x.end || matchEnd(x.time)); if (x.date === d) put({ s: x }, x.time); else if (isMatch(x) && x.date >= todayISO()) { const t = tripOf_(x); if (t && t.dep.date === d) put({ s: x, trip: true }, t.dep.time); } });
+        all.forEach((x) => { if (x.date === d && isMatch(x) && x.home !== false) if ((x.vip || []).length || (x.ded || []).length) put({ s: x, job: true }, x.end || matchEnd(x.time)); if (x.date === d) put({ s: x }, x.time); else if (isMatch(x) && x.date >= todayISO()) { const t = tripOf_(x); if (t && t.dep.date === d) put({ s: x, trip: true }, t.dep.time); } });
         parts.forEach((l) => l.sort((a, b) => a.t.localeCompare(b.t)));
         return { d, parts, rest: parts.every((l) => !l.length), bd: bdAll.filter((x) => x[1] === d.slice(5)).map((x) => x[0]) };
       });
@@ -8183,10 +8183,11 @@ const b = e.target.querySelector("[type=submit]"); b.disabled = true;
   }
   // Côté joueuse : ses missions sur un match (VIP, dédicaces)
   const myJobs = (x) => { const me = state.me ? state.me.n : ""; return JOBS.filter(([k]) => Array.isArray(x[k]) && x[k].some((n) => norm(n) === norm(me))).map(([k, l]) => [l, x[k + "T"] || ""]); };
-  // Une case par mission après le match (Interview VIP, Dédicaces), à l'heure de fin du match
-  const jobCards = (x, qui) => { if (qui === "staff" ? x.home === false : !x.home) return ""; const me = state.me ? state.me.n : "", t = qui === "staff" ? jobT(x) : x.vipT || x.dedT || "";
-    return JOBS.filter(([k]) => Array.isArray(x[k]) && x[k].length).map(([k, l]) => { const v = x[k], mine = qui !== "staff" && v.some((n) => norm(n) === norm(me));
-      return `<${qui === "staff" ? `button type="button" data-session="${esc(x.id)}"` : "div"} class="wk-s job-s${mine ? " me" : ""}"><span class="t">${l}</span><span class="pill job-p">Après-match</span><span class="m">${t ? `<span class="tm">${esc(x[k + "T"] || t)}</span>` : ""}${v.map((n) => (mine && norm(n) === norm(me) ? "<b>toi</b>" : esc(qui === "staff" ? firstName(n) : n))).join(", ")}</span></${qui === "staff" ? "button" : "div"}>`; }).join(""); };
+  // Une seule case après le match (Interview VIP et Dédicaces ensemble), à l'heure de fin du match
+  const jobCards = (x, qui) => { if (qui === "staff" ? x.home === false : !x.home) return ""; const me = state.me ? state.me.n : "", t = qui === "staff" ? jobT(x) : x.vipT || x.dedT || "", moi = (n) => qui !== "staff" && norm(n) === norm(me);
+    const L = JOBS.filter(([k]) => Array.isArray(x[k]) && x[k].length); if (!L.length) return "";
+    const tag = qui === "staff" ? "button" : "div";
+    return `<${tag}${qui === "staff" ? ` type="button" data-session="${esc(x.id)}"` : ""} class="wk-s job-s${L.some(([k]) => x[k].some(moi)) ? " me" : ""}"><span class="t">Après-match</span>${t ? `<span class="pill job-p">${esc(t)}</span>` : ""}${L.map(([k, l]) => `<span class="m job-l"><b>${l}</b><span>${x[k].map((n) => (moi(n) ? "<b>toi</b>" : esc(qui === "staff" ? firstName(n) : n))).join(", ")}</span></span>`).join("")}</${tag}>`; };
   const jobLine = (x) => { const me = state.me ? state.me.n : ""; return JOBS.filter(([k]) => Array.isArray(x[k]) && x[k].length).map(([k, l]) => { const mine = x[k].some((n) => norm(n) === norm(me)); return `<span class="job${mine ? " me" : ""}">${l} : ${x[k].map((n) => (norm(n) === norm(me) ? "<b>toi</b>" : esc(n))).join(", ")}${x[k + "T"] ? " · " + esc(x[k + "T"]) : ""}</span>`; }).join(""); };
 
   // ---------- Prochain rendez-vous des joueuses : le prochain créneau en grand, puis les moments importants ----------
