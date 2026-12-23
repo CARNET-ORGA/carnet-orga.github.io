@@ -6384,6 +6384,8 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
   function planForm(existing, isCopy = false, preset = null, presetDate = "") {
     if (!state.teams.length) { state.view = "teams"; render(); teamForm(); return; }
     const editing = existing && !isCopy;
+    // Création simple : ni objectifs ni exercices, la séance se remplit plus tard (« Remplir » dans le planning)
+    const simple = !existing && !preset, fillKind = (k) => k === "collective" || k === "individuelle";
     const s = existing || { teamId: state.filter !== "all" ? state.filter : (state.teams.length === 1 ? state.teams[0].id : ""), date: presetDate || todayISO(), title: "", theme: "", notes: "", exercises: preset || [{ name: "", category: "Échauffement", minutes: 10, details: "" }] };
     let ex = (s.exercises || []).map((e) => { const c = exParts(e); return { ...e, details: c.org, tech: c.tech }; });
     const opts = sortedTeams().map((t) => `<option value="${esc(t.id)}" ${t.id === s.teamId ? "selected" : ""}>${esc(t.name)}</option>`).join("");
@@ -6443,7 +6445,7 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
     };
     const setKind = (k) => {
       kind = k; [["col", "collective"], ["ind", "individuelle"], ["mig", "mig"], ["mu", "muscu"], ["vi", "video"], ["eq", "equipe"], ["reu", "reunion"]].forEach(([b, v]) => $("#p-k-" + b).setAttribute("aria-pressed", String(k === v)));
-      $("#p-player-f").hidden = k !== "individuelle"; $("#p-objs-f").hidden = k === "muscu" || k === "video" || k === "mig"; $("#p-ex-f").hidden = ["muscu", "video", "equipe", "reunion", "mig"].includes(k);
+      $("#p-player-f").hidden = k !== "individuelle"; $("#p-objs-f").hidden = k === "muscu" || k === "video" || k === "mig" || (simple && fillKind(k)); $("#p-ex-f").hidden = simple || ["muscu", "video", "equipe", "reunion", "mig"].includes(k);
       $("#p-inv-f").hidden = k !== "mig" && k !== "reunion"; drawInv();
       $("#p-notes-l").textContent = k === "mig" ? "Consignes pour les joueuses (ce qu'elles ont à faire)" : "Notes (matériel, joueurs absents, rappels…)";
       $("#p-notes").placeholder = k === "mig" ? "Ex. 50 tirs à 3 points en sortie d'écran, puis 20 lancers francs." : "Ex. 10 plots, chasubles. Lucas absent.";
@@ -6500,7 +6502,7 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
     $("#p-k-ind").onclick = () => setKind("individuelle");
     $("#p-team").addEventListener("change", () => { if (kind === "individuelle") drawPlayers(); });
     drawPlayers();
-    if (kind !== "collective") setKind(kind);
+    if (kind !== "collective" || simple) setKind(kind);
     // Calendrier de répétition : on touche chaque jour où l'évènement doit être recopié
     let picked = false; const repDays = new Set(); let calM = (s.date || todayISO()).slice(0, 7);
     const drawCal = () => {
@@ -6636,8 +6638,9 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
         kind, player: kind === "individuelle" ? $("#p-player").value : "" };
       data.invites = kind === "mig" || kind === "reunion" ? [...document.querySelectorAll("#p-inv [data-inv]")].map((b) => b.dataset.inv).filter((n) => inv.has(norm(n))) : [];
       if (kind === "mig") { data.exercises = []; data.theme = ""; }
+      if (simple) { data.exercises = []; if (fillKind(kind)) data.theme = ""; }
       data.ent = kind === "reunion" ? entPick() : []; // joueuses invitées : la réunion devient un « Entretien »
-      const missing = [!data.teamId && "l'équipe", kind === "individuelle" && !data.player && "la joueuse ou le joueur", kind === "mig" && !data.invites.length && "les personnes invitées", !data.date && "la date", kind !== "muscu" && kind !== "video" && kind !== "mig" && !data.ent.length && !data.theme && (kind === "equipe" || kind === "reunion" ? "l'intitulé" : "au moins un objectif")].filter(Boolean);
+      const missing = [!data.teamId && "l'équipe", kind === "individuelle" && !data.player && "la joueuse ou le joueur", kind === "mig" && !data.invites.length && "les personnes invitées", !data.date && "la date", (kind === "equipe" || kind === "reunion") && !data.ent.length && !data.theme && "l'intitulé"].filter(Boolean);
       if (missing.length) { err.hidden = false; err.textContent = "Il manque " + missing.join(", ") + "."; return; }
       try {
         const reps = editing ? [] : [...repDays].filter((x) => x !== data.date).sort(), rep = reps.length;
@@ -6740,7 +6743,7 @@ ${text ? "\nTexte du PDF :\n" + text.slice(0, 60000) : ""}`;
   // Entraînement collectif : tout créneau d'équipe sur le terrain, hors shooting, individuel et MIG
   const isTeamSlot = (s) => !!s && s.kind !== "individuelle" && s.kind !== "mig" && !isMuscu(s) && !isMatch(s) && !isVideo(s) && !/\b(individuels?|indiv|mig)\b/.test(norm(sTitle(s)));
   const shootIc = (s) => (isVideo(s) ? (evIc(s) || IC_VIDEO) : isShoot(s) ? IC_SHOOT : isTeamSlot(s) ? IC_TEAM : "");
-  const sTitle = (s) => (isEnt(s) ? "Entretien" : isVideo(s) ? objList(s)[0] || evName(s) : isMatch(s) ? "Match contre " + (s.opp || "?") : "") || s.title || objList(s)[0] || (isMuscu(s) ? "Musculation" : s.kind === "mig" ? "MIG" : s.time ? "Entraînement" : "Séance");
+  const sTitle = (s) => (isEnt(s) ? "Entretien" : isVideo(s) ? objList(s)[0] || evName(s) : isMatch(s) ? "Match contre " + (s.opp || "?") : "") || s.title || objList(s)[0] || (isMuscu(s) ? "Musculation" : s.kind === "mig" ? "MIG" : s.kind === "individuelle" ? "Séance individuelle" : s.kind === "collective" ? "Entraînement collectif" : s.time ? "Entraînement" : "Séance");
   const headTitle = (s) => s.title || (s.kind === "individuelle" ? "Séance individuelle" + (s.player ? " : " + s.player : "") : "Séance " + teamName(s.teamId));
   // Joueuses / joueurs : un nom seul (ancien format) ou {name, photo} ; photo = id d'image stockée ou image intégrée (hors ligne)
   const pName = (p) => (typeof p === "string" ? p : (p && p.name) || "");
