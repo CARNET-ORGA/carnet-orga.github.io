@@ -133,7 +133,8 @@ h1 span { color: var(--accent); }
 .tabs button { font-size: .88rem; }
 .tabs.ptabs { grid-template-columns: repeat(2, 1fr); }
 @media (min-width: 560px) { .tabs.ptabs { grid-template-columns: repeat(4, auto); } }
-@media (min-width: 720px) { .tabs:not(.ptabs) { grid-template-columns: repeat(5, auto); } .tabs button { font-size: .95rem; } }
+@media (min-width: 620px) { .tabs:not(.ptabs) { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: auto; } .tabs:not(.ptabs) button { white-space: nowrap; padding-inline: 6px; } }
+@media (min-width: 720px) { .tabs button { font-size: .95rem; } }
 .tabs button[aria-selected="true"] { background: var(--court); color: var(--bg); }
 .tabs button[aria-selected="true"] .n { background: var(--bg); color: var(--court); }
 .subtabs { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; border-bottom: 1px solid var(--line); margin-top: -4px; }
