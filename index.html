@@ -646,6 +646,8 @@ html.fige { overflow: hidden; }
 .absp-j { border-top: 1px solid var(--line); } .absp-j > summary { cursor: pointer; padding: 10px 0; min-height: 44px; } .absp-j small { color: var(--muted); }
 .absp-l { padding: 4px 0 8px 12px; font-size: .92rem; }
 .pn-i.pn-2 { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .25); } .pn-2 .pn-t { font-size: 1.05rem !important; }
+button.pn-i { display: block; width: 100%; background: none; border: 0; padding: 0; margin: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; } button.pn-i.pn-2 { margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255, 255, 255, .25); }
+.pn-tap, .pl-next .abs-tag { display: block; margin-top: 8px; padding: 3px 0; font-size: .9rem; font-weight: 600; color: inherit; } .pn-tap > span { text-decoration: underline; text-underline-offset: 3px; }
 .pn-t { display: block; font-size: 1.25rem !important; margin-top: 2px; }
 .pn-when { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; } .pn-chip { background: rgba(255, 255, 255, .16); border-radius: 999px; padding: 4px 10px; font-size: .88rem; font-weight: 600; } .pn-chip.hot { background: #ffd166; color: #1a1200; }
 .pn-mom { margin-top: 12px; border-top: 1px solid rgba(255, 255, 255, .25); padding-top: 8px; } .pn-mom > small { text-transform: uppercase; letter-spacing: .06em; font-weight: 700; font-size: .72rem; }
@@ -8449,14 +8451,14 @@ const b = e.target.querySelector("[type=submit]"); b.disabled = true;
 
   // ---------- Prochain rendez-vous des joueuses : le prochain créneau en grand, puis les moments importants ----------
   function plNext(mine, today, hm) {
-    const off = (x) => state.role === "joueuse" && !!(state.absp || []).find((z) => z.ty !== "ret" && (z.per ? x.k !== "rdv" && x.d >= z.du && x.d <= z.au : z.s === x.id));
+    const off = (x) => !!abspMoi().find((z) => z.ty !== "ret" && (z.per ? x.k !== "rdv" && x.d >= z.du && x.d <= z.au : z.s === x.id));
     const fut = mine.filter((x) => x.st !== "del" && x.st !== "delask" && !off(x) && (x.d > today || (x.d === today && (x.e || x.t || "99") > hm))).slice(0, 2);
     if (!fut.length) return "";
     const when = (d) => (d === today ? "Aujourd'hui" : d === addDays(today, 1) ? "Demain" : shortDay(d));
     const until = (x) => { if (x.d !== today || !x.t) return ""; const m = hmMin(x.t) - hmMin(hm); return m <= 0 ? "En cours" : m < 60 ? `dans ${m} min` : `dans ${Math.floor(m / 60)} h${m % 60 ? " " + pad2(m % 60) : ""}`; };
     const ic = { match: "🏆 ", muscu: "🏋️ ", mig: "🎯 ", rdv: "🩺 ", ind: "👤 ", video: "🎥 ", ent: "💬 " };
-    return `<div class="pl-next"><small>${fut.length > 1 ? "Mes 2 prochains rendez-vous" : "Mon prochain rendez-vous"}</small>${fut.map((x, i) => { const u = until(x); return `<div class="pn-i${i ? " pn-2" : ""}"><b class="pn-t">${ic[x.k] || ""}${esc(x.l)}</b>
-      <div class="pn-when"><span class="pn-chip">🗓 ${esc(when(x.d))}${x.t ? " · " + esc(x.t) + (x.e && x.k !== "match" ? "–" + esc(x.e) : "") : ""}</span>${x.p ? `<span class="pn-chip">📍 ${esc(x.p)}</span>` : ""}${u ? `<span class="pn-chip hot">⏱ ${esc(u)}</span>` : ""}</div></div>`; }).join("")}</div>`;
+    return `<div class="pl-next"><small>${fut.length > 1 ? "Mes 2 prochains rendez-vous" : "Mon prochain rendez-vous"}</small>${fut.map((x, i) => { const u = until(x), at = x.k === "match" ? `data-places="${esc(x.id)}"` : x.k === "rdv" ? `data-rdvmine="${esc(x.id)}"` : abspCan(x) ? `data-abslot="${esc(x.id)}"` : "", tag = x.k === "rdv" || x.k === "ent" ? "" : abspTag(x) || (abspCan(x) ? `<span class="pn-tap">🙋 <span>Absence ou retard ? Touche ici</span></span>` : ""); return `<${at ? `button type="button" ${at}` : "div"} class="pn-i${i ? " pn-2" : ""}"><b class="pn-t">${ic[x.k] || ""}${esc(x.l)}</b>
+      <div class="pn-when"><span class="pn-chip">🗓 ${esc(when(x.d))}${x.t ? " · " + esc(x.t) + (x.e && x.k !== "match" ? "–" + esc(x.e) : "") : ""}</span>${x.p ? `<span class="pn-chip">📍 ${esc(x.p)}</span>` : ""}${u ? `<span class="pn-chip hot">⏱ ${esc(u)}</span>` : ""}</div>${tag}</${at ? "button" : "div"}>`; }).join("")}</div>`;
   }
 
   document.addEventListener("click", (e) => { const b = e.target.closest("[data-vip]"); if (!b) return; const s = state.sessions.find((x) => x.id === b.dataset.vip); if (s) vipSheet(s); });
