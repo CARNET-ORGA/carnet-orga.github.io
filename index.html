@@ -8858,7 +8858,6 @@ const b = e.target.querySelector("[type=submit]"); b.disabled = true;
     h += `<div class="pl-acts">`;
     h += `<button type="button" class="btn${moved || !calSaved() ? " primary" : ""}" data-pcal>📅 ${moved ? "Mettre à jour mon calendrier" : "Ajouter à mon calendrier"}</button>`;
     h += `<button type="button" class="btn" data-ppdf>⬇ Mon planning en PDF</button>`;
-    if (plcOn() && plcGames().length) h += `<button type="button" class="btn" data-places="">🎟 Demander des places de match</button>`;
     if (peut("rdv") || state.role === "staff") h += `<button type="button" class="btn" data-rdvnew>🩺 Rendez-vous Kiné ou Docteur</button>`;
     // Deuxième site des joueuses : suivi de la charge, du bien-être et du physique
     if (peut("prepa") || state.role === "staff") h += `<a class="btn" data-prepa href="https://www.nicorda-sc.fr" target="_blank" rel="noopener noreferrer">💪 Site Prépa physique ↗</a>`;
