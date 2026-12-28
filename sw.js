@@ -1,9 +1,9 @@
-// Reçoit les notifications du carnet, même quand il est fermé. Ne garde aucune page ni donnée en mémoire.
+// Reçoit les notifications du Vestiaire, même quand il est fermé. Ne garde aucune page ni donnée en mémoire.
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener("push", (e) => {
   let d = {}; try { d = e.data.json(); } catch {}
-  e.waitUntil(self.registration.showNotification(d.t || "Carnet RMBB", { body: d.m || "Ouvre le carnet pour voir les nouveautés.", icon: "icone-192.png" }));
+  e.waitUntil(self.registration.showNotification((d.t && d.t !== "Carnet RMBB" ? d.t : "Le Vestiaire"), { body: d.m || "Ouvre Le Vestiaire pour voir les nouveautés.", icon: "icone-192.png" }));
 });
 self.addEventListener("notificationclick", (e) => {
   e.notification.close();

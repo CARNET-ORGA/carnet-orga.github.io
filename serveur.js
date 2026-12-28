@@ -1,4 +1,4 @@
-// Branchement du carnet sur Supabase : connexion, données, fichiers. L'application ne démarre qu'une fois la personne connectée.
+// Branchement du Vestiaire sur Supabase : connexion, données, fichiers. L'application ne démarre qu'une fois la personne connectée.
 (() => {
   const C = window.RMBB_CONFIG, sb = window.supabase.createClient(C.url, C.key, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } });
   const R = (window.RMBB = { me: null }), esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => "&#" + c.charCodeAt(0) + ";");
@@ -98,7 +98,7 @@
 
   // ---------- comptes ----------
   R.profils = async () => { const { data, error } = await sb.from("profils").select("uid,role,adm,n,tm,login,no").order("n"); if (error) throw error; return data; };
-  // Accès aux parties du carnet : p_uid vide = tout le groupe et les prochains comptes
+  // Accès aux parties du Vestiaire : p_uid vide = tout le groupe et les prochains comptes
   R.droits = async (uid, role, no) => check(await sb.rpc("droits_definir", { p_uid: uid, p_role: role, p_no: no }));
   R.droitsDefauts = async () => { const { data, error } = await sb.rpc("droits_defauts"); if (error) throw error; return data || {}; };
   // L'administrateur a changé mes accès : la page se recharge dès qu'aucune fenêtre n'est ouverte
@@ -120,8 +120,8 @@
   R.reprendre = async (file, say) => {
     const buf = new Uint8Array(await file.arrayBuffer()), dv = new DataView(buf.buffer), files = new Map(), td = new TextDecoder(); let o = 0;
     while (o + 30 < buf.length && dv.getUint32(o, true) === 0x04034b50) { const size = dv.getUint32(o + 18, true), nl = dv.getUint16(o + 26, true), el = dv.getUint16(o + 28, true), a = o + 30 + nl + el; files.set(td.decode(buf.subarray(o + 30, o + 30 + nl)), buf.subarray(a, a + size)); o = a + size; }
-    if (!files.has("donnees.json")) throw { msg: "Ce fichier n'est pas une sauvegarde du carnet." };
-    const head = JSON.parse(td.decode(files.get("donnees.json"))); if (head.app !== "carnet-rmbb") throw { msg: "Ce fichier n'est pas une sauvegarde du carnet." };
+    if (!files.has("donnees.json")) throw { msg: "Ce fichier n'est pas une sauvegarde du Vestiaire." };
+    const head = JSON.parse(td.decode(files.get("donnees.json"))); if (head.app !== "carnet-rmbb") throw { msg: "Ce fichier n'est pas une sauvegarde du Vestiaire." };
     const mine = new Set((head.data["codes/docs/items"] || []).flatMap((d) => (d.data.files || []).map((f) => f.id))), map = {}; let bad = 0;
     for (const [i, f] of head.files.entries()) { say(`Fichier ${i + 1} sur ${head.files.length}…`); try { map[f.id] = await put(mine.has(f.id) ? "documents" : "medias", mine.has(f.id) ? "staff/" : "", new Blob([files.get(f.name)], { type: f.type })); } catch { bad++; } }
     let txt = JSON.stringify(head.data); for (const k in map) txt = txt.split('"' + k + '"').join('"' + map[k] + '"');
@@ -324,7 +324,7 @@
     if (m && m.uid === u.id && ouvert() !== u.id) return portail();
     const { data: p, error } = await sb.from("profils").select("uid,role,adm,n,tm,login,no").eq("uid", u.id).maybeSingle();
     if (error) return portail(L("Connexion impossible. Vérifie ton réseau.", "Unable to connect. Check your network."));
-    if (!p) { await sb.auth.signOut({ scope: "local" }); return portail(L("Ce compte n'a pas encore d'accès au carnet.", "This account has no access yet.")); }
+    if (!p) { await sb.auth.signOut({ scope: "local" }); return portail(L("Ce compte n'a pas encore d'accès au Vestiaire.", "This account has no access yet.")); }
     if (p.adm) { const x = { uid: p.uid, n: p.n, login: u.email }; moi(x); if (ouvert() !== u.id) return portail(); }
     R.me = p; R.espace = esp; document.getElementById("login")?.remove(); live(); R.notif.rappeler().catch(() => {});
     const a = document.createElement("script"); a.textContent = document.getElementById("app").textContent; document.body.appendChild(a); if (!p.adm) droitsSuivis(); if (p.adm || !(p.no || []).includes("msg")) try { messagerie(); } catch {}

@@ -1,4 +1,4 @@
-# Carnet RMBB
+# Le Vestiaire
 
 Application de l'équipe : planning, philosophie de jeu, scouting, documents des joueuses.
 
